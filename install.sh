@@ -2,7 +2,7 @@
 # Install prebuilt perishables release binaries with mandatory SHA256SUMS verification.
 set -eu
 
-DEFAULT_VERSION="v0.1.2"
+DEFAULT_VERSION="v0.1.3"
 DEFAULT_BASE_URL="https://github.com/david-engelmann/perishables/releases"
 
 usage() {

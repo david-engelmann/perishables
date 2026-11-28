@@ -215,3 +215,30 @@ jobs:
               assert sarif_out.is_file()
           print(f"PyPI perishables=={expected} verified.")
           PY
+
+  install-script:
+    name: Install via install.sh from the GitHub release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the CLI through install.sh from the GitHub release
+        run: |
+          set -euo pipefail
+          INSTALL_DIR="${RUNNER_TEMP:-/tmp}/perishables-script-install"
+          sh install.sh --version "$VERIFY_VERSION" --install-dir "$INSTALL_DIR"
+          test "$("$INSTALL_DIR/perishables" --version)" = "perishables $VERIFY_VERSION"
+
+  install-script-windows:
+    name: Install via install.ps1 from the GitHub release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the CLI through install.ps1 from the GitHub release
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "perishables-script-install"
+          ./install.ps1 -Version $env:VERIFY_VERSION -InstallDir $installDir
+          $got = & "$installDir/perishables.exe" --version
+          if ($got -ne "perishables $env:VERIFY_VERSION") {
+            throw "unexpected version output: $got"
+          }
