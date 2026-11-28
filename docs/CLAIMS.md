@@ -32,6 +32,15 @@ Every load-bearing promise in `README.md` and `docs/` maps directly to a CI guar
 
 ## Cross-ecosystem semantic grading (`perishables-semantic`)
 
+| Finding code | Planted-defect fixture(s) | What the gate proves |
+| --- | --- | --- |
+| `DANGLING_METRIC_REFERENCE` | `crates/perishables-semantic/tests/fixtures/dangling.json` (dbt), `atscale-dangling.json`, `lookml-field.lookml`, `lookml-dimension-field.lookml`, `cube-view-dangling.js` | One finding per reference to an undefined measure, dimension, or field, across every reader. |
+| `NAME_COLLISION` | `crates/perishables-semantic/tests/fixtures/collision.json` (dbt), `ossie-collision.json`, `looker-defects.json`, `lookml-defects.lookml` | One finding per case-folded display name or synonym claimed by two or more fields. |
+| `LAPSED_VERIFIED_QUERY` | `crates/perishables-semantic/tests/fixtures/snowflake-lapsed.yaml` | A stored verified query whose verification predates the definition change is flagged, never re-credited. |
+| `DANGLING_RELATIONSHIP` | `crates/perishables-semantic/tests/fixtures/cube-dangling.json`, `looker-defects.json`, `lookml-defects.lookml` | Joins, relationships, and `extends` parents naming missing targets are flagged per reference. |
+| `BENCHMARK_WITHOUT_ANSWER` | `crates/perishables-semantic/tests/fixtures/databricks-benchmark.json` | A stored benchmark whose question or expected SQL is empty cannot be graded and is flagged. |
+| `AMBIGUOUS_JOIN_PATH` | `crates/perishables-semantic/tests/fixtures/cube-fan.json` | Two models joined by both a direct route and a longer alternate route are flagged as a fan trap. |
+
 | Ecosystem | Input shapes | Enforcing test suites |
 | --- | --- | --- |
 | dbt Semantic Layer | `semantic_manifest.json` and full `manifest.json` | `crates/perishables-semantic/tests/` and `crates/perishables/tests/cli.rs` |
