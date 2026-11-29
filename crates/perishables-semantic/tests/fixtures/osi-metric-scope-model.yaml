@@ -1,0 +1,13 @@
+version: 0.3.0.dev0
+name: metric_scope_model
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: amount
+        expression:
+          sql: amount
+metrics:
+  - name: loose_total
+    expression:
+      sql: SUM(amount)

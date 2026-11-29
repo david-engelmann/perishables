@@ -1,0 +1,16 @@
+version: 0.3.0.dev0
+name: quoted_identifiers
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+      - name: amount
+        datatype: decimal
+    primary_key:
+      - order_id
+metrics:
+  - name: total_amount
+    expression:
+      sql: SUM("orders"."amount")

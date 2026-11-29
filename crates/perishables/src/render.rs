@@ -611,6 +611,108 @@ pub struct GradeBatchEntry {
     pub notes: Vec<perishables_semantic::Note>,
 }
 
+/// Render one OSI audit report. The audit-osi command accepts the
+/// text and json formats at its flag parsing; the sarif and github
+/// variants share the text rendering and are unreachable through
+/// that command.
+pub fn render_osi_audit(
+    format: OutputFormat,
+    model: &perishables_semantic::OsiModel,
+    findings: &[perishables_semantic::OsiFinding],
+    notes: &[perishables_semantic::Note],
+) -> String {
+    let field_count: usize = model.datasets.iter().map(|d| d.fields.len()).sum();
+    let metric_count: usize = model
+        .datasets
+        .iter()
+        .map(|d| d.metrics.len())
+        .sum::<usize>()
+        + model.metrics.len();
+    match format {
+        OutputFormat::Json => {
+            let mut out = String::new();
+            let result = if findings.is_empty() { "PASS" } else { "FAIL" };
+            let _ = writeln!(out, "{{");
+            let _ = writeln!(out, "  \"schema_version\": \"1\",");
+            let _ = writeln!(out, "  \"tool\": \"perishables\",");
+            let _ = writeln!(
+                out,
+                "  \"tool_version\": {},",
+                json_str(env!("CARGO_PKG_VERSION"))
+            );
+            let _ = writeln!(out, "  \"command\": \"audit-osi\",");
+            let _ = writeln!(out, "  \"ecosystem\": \"osi\",");
+            let _ = writeln!(out, "  \"result\": {},", json_str(result));
+            let _ = writeln!(
+                out,
+                "  \"counts\": {{\"datasets\": {}, \"fields\": {}, \"metrics\": {}, \"relationships\": {}}},",
+                model.datasets.len(),
+                field_count,
+                metric_count,
+                model.relationships.len()
+            );
+            out.push_str("  \"findings\": [");
+            for (i, f) in findings.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "\n    {{\"code\": {}, \"item\": {}, \"detail\": {}}}",
+                    json_str(f.code.label()),
+                    json_str(&f.item),
+                    json_str(&f.detail)
+                );
+            }
+            if !findings.is_empty() {
+                out.push_str("\n  ");
+            }
+            out.push_str("],\n  \"notes\": [");
+            for (i, n) in notes.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "\n    {{\"item\": {}, \"text\": {}}}",
+                    json_str(&n.item),
+                    json_str(&n.text)
+                );
+            }
+            if !notes.is_empty() {
+                out.push_str("\n  ");
+            }
+            out.push_str("]\n}\n");
+            out
+        }
+        OutputFormat::Text | OutputFormat::Sarif | OutputFormat::Github => {
+            let mut out = String::new();
+            for finding in findings {
+                let _ = writeln!(
+                    out,
+                    "FINDING {} {} {}",
+                    finding.code.label(),
+                    finding.item,
+                    finding.detail
+                );
+            }
+            for note in notes {
+                let _ = writeln!(out, "NOTE {} {}", note.item, note.text);
+            }
+            let _ = writeln!(
+                out,
+                "AUDIT-OSI datasets={} fields={} metrics={} relationships={} findings={}",
+                model.datasets.len(),
+                field_count,
+                metric_count,
+                model.relationships.len(),
+                findings.len()
+            );
+            out
+        }
+    }
+}
+
 /// Render one or more graded semantic definitions in `format`.
 pub fn render_grade_batch(format: OutputFormat, items: &[GradeBatchEntry]) -> String {
     if let [single] = items {

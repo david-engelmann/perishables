@@ -1,0 +1,12 @@
+version: 0.3.0.dev0
+name: cast_undeclared
+datasets:
+  - name: emp
+    source: samples.hr.emp
+    fields:
+      - name: sal
+        datatype: Decimal
+    metrics:
+      - name: avg_bonus
+        expression:
+          sql: AVG(CAST(bonus AS DOUBLE))

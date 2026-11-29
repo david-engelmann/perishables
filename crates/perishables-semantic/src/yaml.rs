@@ -168,6 +168,14 @@ fn parse_map(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, Str
                 let child_indent = lines[*pos].indent;
                 let value = parse_block(lines, pos, child_indent)?;
                 entries.push((key, value));
+            } else if *pos < lines.len()
+                && lines[*pos].indent == indent
+                && is_list_item(&lines[*pos].text)
+            {
+                // An indentless sequence: YAML allows a key's block
+                // sequence to sit at the key's own indentation.
+                let value = parse_list(lines, pos, indent)?;
+                entries.push((key, value));
             } else {
                 entries.push((key, Json::Null));
             }
@@ -311,6 +319,28 @@ mod tests {
             queries[0].get("sql").and_then(Json::as_str),
             Some("SELECT 1")
         );
+    }
+
+    #[test]
+    fn indentless_sequences_belong_to_their_key() {
+        // YAML allows a key's block sequence at the key's own
+        // indentation; the project's flights example uses it.
+        let text = "name: flights\ndatasets:\n- name: runway\n  fields:\n  - name: code\n";
+        let value = parse(text).expect("parses");
+        let datasets = value
+            .get("datasets")
+            .and_then(Json::as_list)
+            .expect("datasets");
+        assert_eq!(datasets.len(), 1);
+        assert_eq!(
+            datasets[0].get("name").and_then(Json::as_str),
+            Some("runway")
+        );
+        let fields = datasets[0]
+            .get("fields")
+            .and_then(Json::as_list)
+            .expect("fields");
+        assert_eq!(fields.len(), 1);
     }
 
     #[test]

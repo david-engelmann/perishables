@@ -1,0 +1,16 @@
+version: 0.3.0.dev0
+name: source_field
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+      - name: source
+        datatype: string
+    primary_key:
+      - order_id
+    metrics:
+      - name: total
+        expression:
+          sql: SUM(source.quantity)

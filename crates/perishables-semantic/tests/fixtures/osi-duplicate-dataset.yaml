@@ -1,0 +1,17 @@
+version: 0.3.0.dev0
+name: duplicate_dataset
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+    primary_key:
+      - order_id
+  - name: orders
+    source: db.public.orders_archive
+    fields:
+      - name: order_id
+        datatype: integer
+    primary_key:
+      - order_id

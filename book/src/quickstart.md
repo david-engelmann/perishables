@@ -49,6 +49,7 @@ Grade individual vendor files with `grade-<ecosystem>` or pass multiple files ac
 ```sh
 perishables grade-dbt manifest.json
 perishables grade-ossie model.yaml
+perishables audit-osi model.yaml
 perishables grade-snowflake view.yaml --changed-at 2026-11-20
 perishables grade-databricks space.json
 perishables grade-cube model.js

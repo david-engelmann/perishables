@@ -1,0 +1,21 @@
+version: 0.3.0.dev0
+name: synonym_shared
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: amount
+        expression:
+          sql: amount
+        ai_context:
+          synonyms:
+            - sales
+  - name: returns
+    source: sales.public.returns
+    fields:
+      - name: refund
+        expression:
+          sql: refund
+        ai_context:
+          synonyms:
+            - sales
