@@ -174,7 +174,7 @@ const BASH_COMPLETIONS: &str = r#"_perishables() {
   case "${cmd}" in
     audit)
       if [[ "${cur}" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--as-of --format --output -o --no-exec --timing -h --help" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--as-of --format --output -o --no-exec --timing --attest --attest-dsse -h --help" -- "${cur}") )
       else
         COMPREPLY=( $(compgen -d -- "${cur}") )
       fi
@@ -267,6 +267,8 @@ _perishables() {
             '(-o --output)'{-o,--output=}'[Write report to path outside bundle]:output file:_files' \
             '--no-exec[Skip Python execution of Attested Computations]' \
             '--timing[Include wall-clock elapsed_ms on executed computations]' \
+            '--attest[Print an in-toto Statement for each computation verdict]' \
+            '--attest-dsse[Print each Statement in a DSSE envelope]' \
             '(-h --help)'{-h,--help}'[Print help information]' \
             '1:bundle directory:_files -/'
           ;;
@@ -339,7 +341,7 @@ _perishables "$@"
 "#;
 
 const FISH_COMPLETIONS: &str = r#"# Fish shell completions for perishables
-# Supports --as-of, --format, --output, --no-exec, --timing, --ecosystem, --changed-at, --help, and --version.
+# Supports --as-of, --format, --output, --no-exec, --timing, --attest, --attest-dsse, --ecosystem, --changed-at, --help, and --version.
 
 complete -c perishables -n "__fish_use_subcommand" -s h -l help -d "Print help information (--help)"
 complete -c perishables -n "__fish_use_subcommand" -s V -l version -d "Print version information (--version)"
@@ -361,6 +363,8 @@ complete -c perishables -f -n "__fish_use_subcommand" -a help -d "Print help for
 
 complete -c perishables -n "__fish_seen_subcommand_from audit" -r -l as-of -d "Pinned RFC 3339 timestamp or YYYY-MM-DD date (--as-of)"
 complete -c perishables -n "__fish_seen_subcommand_from audit" -l no-exec -d "Skip Python execution of Attested Computations (--no-exec)"
+complete -c perishables -n "__fish_seen_subcommand_from audit" -l attest -d "Print an in-toto Statement for each computation verdict (--attest)"
+complete -c perishables -n "__fish_seen_subcommand_from audit" -l attest-dsse -d "Print each Statement in a DSSE envelope (--attest-dsse)"
 complete -c perishables -n "__fish_seen_subcommand_from audit" -l timing -d "Include wall-clock elapsed_ms on executed computations (--timing)"
 
 complete -c perishables -n "__fish_seen_subcommand_from grade" -x -l ecosystem -a "dbt ossie snowflake databricks cube looker atscale" -d "Target semantic ecosystem (--ecosystem)"
@@ -453,7 +457,7 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
     }
 
     $flags = switch ($subcommand) {
-        'audit' { @('--as-of', '--format', '--output', '-o', '--no-exec', '--timing', '--help', '-h') }
+        'audit' { @('--as-of', '--format', '--output', '-o', '--no-exec', '--timing', '--attest', '--attest-dsse', '--help', '-h') }
         'completions' { @('--help', '-h') }
         'corpus' { @('--format', '--output', '-o', '--help', '-h') }
         'drift' { @('--format', '--output', '-o', '--help', '-h') }

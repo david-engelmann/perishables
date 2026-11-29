@@ -26,6 +26,8 @@
 - `--output <PATH>` / `-o <PATH>`: Writes the rendered report to `PATH`. For `audit` and `drift`, `PATH` must lie outside the audited bundle directory.
 - `--no-exec`: Skips Python subprocess execution of `Attested Computation` blocks during `audit`. Concepts claiming an attested result emit `UNATTESTED_CLAIM`.
 - `--timing`: Includes wall-clock `elapsed_ms` on executed computations (omitted by default for byte-identical determinism).
+- `--attest`: Prints an in-toto Statement for each computation verdict after the report. Statements are deterministic and byte-identical across runs for the same verdict.
+- `--attest-dsse`: Prints each Statement wrapped in a DSSE envelope (empty signature list, signing is the caller's step) instead of the bare Statement. Takes precedence over `--attest`. Both attest flags require the text format on stdout unless the report goes to an `--output` path.
 
 ### Exit codes
 
@@ -73,6 +75,7 @@ All functions live at the top level of `import perishables` and rely exclusively
 
 - `audit(bundle_path, *, as_of, no_exec=False, timing=False, binary=None) -> AuditReport`
 - `audit_sarif(bundle, *, as_of, no_exec=False, output=None, binary=None) -> dict[str, Any]`
+- `attest(bundle_path, *, as_of, dsse=False, no_exec=False, binary=None) -> tuple[dict[str, Any], ...]`
 - `drift(bundle_path, *, binary=None) -> DriftReport`
 - `corpus(fixtures_dir=None, *, binary=None) -> CorpusReport`
 - `grade(paths, *, ecosystem=None, changed_at=None, binary=None) -> GradeReport`
