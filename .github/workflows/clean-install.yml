@@ -27,14 +27,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     env:
       PERISHABLES_VERSION: ${{ github.event.release.tag_name || inputs.version }}
     steps:
       - name: Install prebuilt release via install.sh (no checkout, no Rust toolchain)
+        if: runner.os != 'Windows'
         shell: sh
         run: |
           set -eu
           curl -fsSL https://raw.githubusercontent.com/david-engelmann/perishables/main/install.sh | sh
           ~/.local/bin/perishables --version
           ~/.local/bin/perishables --help >/dev/null
+      - name: Install prebuilt release via install.ps1 (no checkout, no Rust toolchain)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/david-engelmann/perishables/main/install.ps1 -OutFile install.ps1
+          ./install.ps1
+          & "$HOME/.local/bin/perishables.exe" --version
+          & "$HOME/.local/bin/perishables.exe" --help | Out-Null
