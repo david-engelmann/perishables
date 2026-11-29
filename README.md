@@ -114,7 +114,7 @@ sarif_doc = perishables.grade_sarif(["orders.view.lookml"], ecosystem="looker")
 ```
 
 ```yaml
-- uses: david-engelmann/perishables@v0.1.3
+- uses: david-engelmann/perishables@v0.1.4
   with:
     command: grade-looker
     path: "views/orders.view.lookml models/sales.model.lookml"

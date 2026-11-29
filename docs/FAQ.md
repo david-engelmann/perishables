@@ -53,7 +53,7 @@ Snowflake semantic view YAML exports (`SYSTEM$READ_YAML_FROM_SEMANTIC_VIEW`) car
 
 ### Do I need a Rust toolchain to use `perishables` from Python or CI?
 
-No. Prebuilt wheels on PyPI (`pip install perishables` or `uvx perishables`) bundle the compiled native Rust `perishables` binary alongside the typed Python SDK. On Linux and macOS runners without Python or Rust, `install.sh` downloads the prebuilt release archive and verifies it against `SHA256SUMS` before installation. In GitHub Actions, `david-engelmann/perishables@v0.1.3` installs the release binary automatically.
+No. Prebuilt wheels on PyPI (`pip install perishables` or `uvx perishables`) bundle the compiled native Rust `perishables` binary alongside the typed Python SDK. On Linux and macOS runners without Python or Rust, `install.sh` downloads the prebuilt release archive and verifies it against `SHA256SUMS` before installation. In GitHub Actions, `david-engelmann/perishables@v0.1.4` installs the release binary automatically.
 
 ### Why does `perishables` exit with code `1` when generating a SARIF file?
 
