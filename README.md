@@ -132,7 +132,7 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | Code | Trigger condition |
 | --- | --- |
 | `LAPSED_VERIFICATION` | A verification event timestamp `at` predates `generated.at` on the same concept. |
-| `MALFORMED_VERIFICATION` | A verification entry is missing `by` or carries an unparseable `at` timestamp. |
+| `MALFORMED_VERIFICATION` | A verification entry is missing `by` or `at`, or carries an unparseable `at` timestamp. |
 | `STALE_BUT_STABLE` | `AuditClock >= stale_after` while the concept still declares (or defaults to) `status: stable`. |
 | `UNPARSEABLE_STALE_AFTER` | `stale_after` contains an invalid calendar date or malformed timestamp (never treated as fresh). |
 | `SUPERSESSION_CYCLE` | Walking `superseded_by` revisits a concept or exceeds 64 hops. |
@@ -142,7 +142,7 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | `MISSING_SOURCE` | In-bundle `sources[].resource` file is absent from the bundle inventory or escapes the root. |
 | `SOURCE_DRIFT` | On-disk FIPS 180-4 SHA-256 digest of a bundled source file differs from recorded `sources[].sha256`. |
 | `ATTESTED_RESULT_MISMATCH` | Sandboxed Python `Attested Computation` output differs from `claimed_result`. |
-| `UNATTESTED_CLAIM` | Concept claims an attested result under an unsupported runtime or while `--no-exec` is active. |
+| `UNATTESTED_CLAIM` | Concept claims an attested result whose computation is missing, outside the deterministic profile, non-deterministic, failed at execution, or skipped via `--no-exec`. |
 
 ### Cross-Ecosystem Semantic Findings (`perishables-semantic`)
 
