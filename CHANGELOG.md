@@ -2,6 +2,16 @@
 
 All notable changes to `perishables` and its published planted-defect corpus are recorded in this file.
 
+## [0.1.4] - 2026-11-29
+
+### Windows installer, workflow pinning, and surface audit fixes (`install.ps1`, `.github/workflows/`, `README.md`, `docs/`)
+
+- Added `install.ps1`, the PowerShell counterpart of `install.sh`, giving the shipped Windows release zip the installer it lacked: latest-release resolution with a pinned fallback, mandatory `SHA256SUMS` verification before extraction, fail-closed behavior on a missing, malformed, or mismatched digest, and a version check of the staged binary before it replaces an existing install. `clean-install.yml` gains a `windows-latest` leg, and `verify-published.yml` gains `install-script` and `install-script-windows` jobs so the release install path is exercised by the weekly published-artifact proof.
+- Pinned every GitHub Actions reference in the workflows to a full commit SHA with a version comment, including the two references that floated on moving branches (`pypa/gh-action-pypi-publish` `release/v1` and `rust-lang/crates-io-auth-action` `v1`). No action version changed. The parity assessment against verirun, including what was declined and why, is recorded in `docs/HARDENING-PARITY-2026-11-28.md`.
+- Closed the whole-surface audit of `README.md`, the documentation book, and the SVG diagrams (record in `docs/AUDIT-SURFACE-2026-11-28.md`): two README finding-trigger lines that understated their rules now match the implementation, `docs/CLAIMS.md` maps all six cross-ecosystem finding codes to the fixtures that plant them, and the architecture diagrams' ground-truth row names both of its codes.
+- Brought the Python SDK's embedded shell completion scripts back to byte parity with the Rust library after the `completions` subcommand wiring, pinned by tests on both sides.
+- Added `docs/BUILD-ROUNDS.md` indexing the eighteen maintainer build round records, and corrected the installers' stale default version pins.
+
 ## [0.1.3] - 2026-11-27
 
 ### Documentation site, guides, and runnable examples (`book/`, `docs/`, `examples/`, `AGENTS.md`)

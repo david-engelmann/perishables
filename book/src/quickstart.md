@@ -90,7 +90,7 @@ lookml.raise_for_findings()
 
 ## 5. Wire into GitHub Actions
 
-Use the composite action at `david-engelmann/perishables@v0.1.3` to annotate pull requests directly:
+Use the composite action at `david-engelmann/perishables@v0.1.4` to annotate pull requests directly:
 
 ```yaml
 name: Trust Gate
@@ -101,13 +101,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: david-engelmann/perishables@v0.1.3
+      - uses: david-engelmann/perishables@v0.1.4
         with:
           command: audit
           path: ./knowledge-bundle
           as-of: "2026-11-20"
           format: github
-      - uses: david-engelmann/perishables@v0.1.3
+      - uses: david-engelmann/perishables@v0.1.4
         with:
           command: grade-looker
           path: "views/orders.view.lookml models/sales.model.lookml"
