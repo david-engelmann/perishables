@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
 
+use perishables::attest::{envelope_json, statement_json};
 use perishables::completions::{Shell, write_completions};
 use perishables::execute::{
     ComputationReport, ExecConfig, findings_from_reports, run_computations,
@@ -65,6 +66,8 @@ OPTIONS:
       --output <PATH>               Write report to PATH (must lie outside BUNDLE)
       --no-exec                     Skip Python execution of Attested Computations
       --timing                      Include wall-clock elapsed_ms on executed computations
+      --attest                      Print an in-toto Statement for each computation verdict after the report
+      --attest-dsse                 Print each Statement in a DSSE envelope instead (takes precedence over --attest)
   -h, --help                        Print help information
 ",
         ),
@@ -420,6 +423,8 @@ fn audit(args: &[String]) -> ExitCode {
     let mut output: Option<PathBuf> = None;
     let mut no_exec = false;
     let mut timing = false;
+    let mut attest = false;
+    let mut attest_dsse = false;
     let mut positionals: Vec<String> = Vec::new();
     let mut end_of_flags = false;
     let mut i = 0;
@@ -467,6 +472,20 @@ fn audit(args: &[String]) -> ExitCode {
                     }
                     timing = true;
                 }
+                "--attest" => {
+                    if inline.is_some() {
+                        eprintln!("--attest takes no value");
+                        return ExitCode::from(2);
+                    }
+                    attest = true;
+                }
+                "--attest-dsse" => {
+                    if inline.is_some() {
+                        eprintln!("--attest-dsse takes no value");
+                        return ExitCode::from(2);
+                    }
+                    attest_dsse = true;
+                }
                 _ => {
                     eprintln!("unknown flag {flag}");
                     return ExitCode::from(2);
@@ -494,6 +513,12 @@ fn audit(args: &[String]) -> ExitCode {
         eprintln!("--as-of value {as_of} is not a valid RFC 3339 timestamp or YYYY-MM-DD date");
         return ExitCode::from(2);
     };
+    if (attest || attest_dsse) && output.is_none() && format != OutputFormat::Text {
+        eprintln!(
+            "--attest and --attest-dsse print statements to stdout after the report, which would corrupt a structured report; use --format text or give the report an --output path"
+        );
+        return ExitCode::from(2);
+    }
     if let Some(out_path) = output.as_deref()
         && let Err(c) = ensure_output_outside_bundle(out_path, Path::new(bundle_path))
     {
@@ -526,6 +551,22 @@ fn audit(args: &[String]) -> ExitCode {
     );
     if let Err(c) = emit_report(&rendered, output.as_deref()) {
         return c;
+    }
+    if attest || attest_dsse {
+        // Attestation emission never changes the exit code, which
+        // stays the audit verdict's. Reports without an artifact
+        // hash have no subject to bind and emit no statement.
+        for report in &reports {
+            if let Some(statement) =
+                statement_json(report, &as_of, exec_cfg.timeout.as_millis() as u64)
+            {
+                if attest_dsse {
+                    println!("{}", envelope_json(&statement));
+                } else {
+                    println!("{statement}");
+                }
+            }
+        }
     }
     if findings.is_empty() {
         ExitCode::SUCCESS

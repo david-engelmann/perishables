@@ -25,6 +25,7 @@ class PerishablesSdkTests(unittest.TestCase):
         self.assertEqual(perishables.__version__, "0.1.4")
         self.assertEqual(perishables.version(), perishables.__version__)
         expected_exports = {
+            "attest",
             "audit_sarif",
             "completions",
             "grade_atscale",
@@ -57,6 +58,25 @@ class PerishablesSdkTests(unittest.TestCase):
         with self.assertRaises(perishables.PerishablesError) as ctx:
             lapsed_report.raise_for_findings()
         self.assertEqual(ctx.exception.exit_code, 1)
+
+    def test_attest_statements_and_envelopes(self) -> None:
+        bundle = CORPUS_FIXTURES / "t5-attested-mismatch"
+        statements = perishables.attest(bundle, as_of="2026-11-20")
+        self.assertEqual(len(statements), 1)
+        statement = statements[0]
+        self.assertEqual(statement["_type"], "https://in-toto.io/Statement/v1")
+        self.assertEqual(statement["subject"][0]["name"], "computations/row-count")
+        self.assertEqual(statement["predicate"]["verdict"], "MISMATCH")
+
+        envelopes = perishables.attest(bundle, as_of="2026-11-20", dsse=True)
+        self.assertEqual(len(envelopes), 1)
+        envelope = envelopes[0]
+        self.assertEqual(envelope["payloadType"], "application/vnd.in-toto+json")
+        self.assertEqual(envelope["signatures"], [])
+        import base64
+
+        payload = json.loads(base64.b64decode(envelope["payload"]))
+        self.assertEqual(payload, statement)
 
     def test_drift_detects_modified_source(self) -> None:
         drift_dir = CORPUS_FIXTURES / "t9-source-drift"
