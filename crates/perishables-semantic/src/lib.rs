@@ -35,6 +35,7 @@ mod js;
 mod json;
 mod looker;
 mod lookml;
+mod osi;
 mod ossie;
 mod snowflake;
 mod yaml;
@@ -49,6 +50,10 @@ pub use databricks::read_databricks_definition;
 pub use json::Json;
 pub use looker::read_looker_definition;
 pub use lookml::{Item, Value, parse_tree, read_lookml_definition, read_lookml_project};
+pub use osi::{
+    OsiCode, OsiDataset, OsiField, OsiFinding, OsiMetric, OsiModel, OsiRelationship, audit_osi,
+    osi_notes, read_osi_model, read_osi_yaml,
+};
 pub use ossie::{read_ossie_definition, read_ossie_yaml};
 pub use snowflake::read_snowflake_definition;
 

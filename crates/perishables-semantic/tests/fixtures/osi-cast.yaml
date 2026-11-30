@@ -1,0 +1,20 @@
+version: 0.3.0.dev0
+name: cast_forms
+datasets:
+  - name: emp
+    source: samples.hr.emp
+    fields:
+      - name: sal
+        datatype: Decimal
+      - name: comm
+        datatype: Decimal
+    metrics:
+      - name: avg_sal
+        expression:
+          sql: AVG(CAST(sal AS DOUBLE))
+      - name: avg_comm
+        expression:
+          sql: AVG(CAST(comm AS DECIMAL(10, 2)))
+      - name: total_sal
+        expression:
+          sql: SUM(CAST(sal AS DOUBLE PRECISION))

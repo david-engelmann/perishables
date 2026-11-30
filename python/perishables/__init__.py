@@ -706,7 +706,7 @@ _BASH_COMPLETIONS = """_perishables() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
   fi
 
-  local commands="audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
+  local commands="audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
   local ecosystems="dbt ossie snowflake databricks cube looker atscale"
   local formats="text json sarif github"
 
@@ -798,7 +798,7 @@ _BASH_COMPLETIONS = """_perishables() {
         COMPREPLY=( $(compgen -f -- "${cur}") )
       fi
       ;;
-    grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale)
+    audit-osi|grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale)
       if [[ "${cur}" == -* ]]; then
         COMPREPLY=( $(compgen -W "--format --output -o -h --help" -- "${cur}") )
       else
@@ -806,7 +806,7 @@ _BASH_COMPLETIONS = """_perishables() {
       fi
       ;;
     help)
-      COMPREPLY=( $(compgen -W "audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
       ;;
   esac
   return 0
@@ -824,6 +824,7 @@ _perishables() {
   local -a commands
   commands=(
     'audit:Audit an Open Knowledge Format bundle at a pinned as-of date'
+    'audit-osi:Audit an Apache Ossie model against its own declarations (.json or .yaml)'
     'completions:Print a shell completion script'
     'corpus:Run the planted-defect reference corpus gate'
     'drift:Check SHA-256 source drift across an OKF bundle'
@@ -859,6 +860,13 @@ _perishables() {
             '--timing[Include wall-clock elapsed_ms on executed computations]' \
             '(-h --help)'{-h,--help}'[Print help information]' \
             '1:bundle directory:_files -/'
+          ;;
+        audit-osi)
+          _arguments \
+            '--format=[Output format]:format:(text json)' \
+            '(-o --output)'{-o,--output=}'[Write report to path]:output file:_files' \
+            '(-h --help)'{-h,--help}'[Print help information]' \
+            '1:Ossie model file:_files'
           ;;
         corpus)
           _arguments \
@@ -928,6 +936,7 @@ complete -c perishables -n "__fish_use_subcommand" -s h -l help -d "Print help i
 complete -c perishables -n "__fish_use_subcommand" -s V -l version -d "Print version information (--version)"
 
 complete -c perishables -f -n "__fish_use_subcommand" -a audit -d "Audit an Open Knowledge Format bundle at a pinned as-of date"
+complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi -d "Audit an Apache Ossie model against its own declarations (.json or .yaml)"
 complete -c perishables -f -n "__fish_use_subcommand" -a corpus -d "Run the planted-defect reference corpus gate"
 complete -c perishables -f -n "__fish_use_subcommand" -a completions -d "Print a shell completion script"
 complete -c perishables -f -n "__fish_use_subcommand" -a drift -d "Check SHA-256 source drift across an OKF bundle"
@@ -949,12 +958,13 @@ complete -c perishables -n "__fish_seen_subcommand_from grade" -x -l ecosystem -
 complete -c perishables -n "__fish_seen_subcommand_from grade grade-snowflake" -r -l changed-at -d "Definition last-changed date or epoch seconds (--changed-at)"
 
 complete -c perishables -n "__fish_seen_subcommand_from corpus" -x -l format -a "text json" -d "Output format (--format)"
+complete -c perishables -n "__fish_seen_subcommand_from audit-osi" -x -l format -a "text json" -d "Output format (--format)"
 complete -c perishables -n "__fish_seen_subcommand_from completions" -x -a "bash zsh fish powershell" -d "Target shell"
 complete -c perishables -n "__fish_seen_subcommand_from audit drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -x -l format -a "text json sarif github" -d "Output format (--format)"
 
-complete -c perishables -n "__fish_seen_subcommand_from audit corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -r -s o -l output -d "Write report to path (--output)"
-complete -c perishables -n "__fish_seen_subcommand_from audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
-complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
+complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -r -s o -l output -d "Write report to path (--output)"
+complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
+complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
 """
 
 _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName perishables -ScriptBlock {
@@ -962,6 +972,7 @@ _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName per
 
     $commands = @(
         'audit',
+        'audit-osi',
         'completions',
         'corpus',
         'drift',
@@ -1011,7 +1022,7 @@ _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName per
     }
 
     if ($prev -eq '--format') {
-        $choices = if ($subcommand -eq 'corpus') { @('text', 'json') } else { $formats }
+        $choices = if ($subcommand -eq 'corpus' -or $subcommand -eq 'audit-osi') { @('text', 'json') } else { $formats }
         $choices | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
             [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
         }

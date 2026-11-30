@@ -74,6 +74,7 @@ fn help_and_version_exit_zero_across_all_subcommands() {
         &["grade", "--help"],
         &["grade-dbt", "--help"],
         &["grade-ossie", "--help"],
+        &["audit-osi", "--help"],
         &["grade-snowflake", "--help"],
         &["grade-databricks", "--help"],
         &["grade-cube", "--help"],
@@ -227,6 +228,32 @@ fn audit_is_byte_identical_and_supports_no_exec_timing_and_output_formats() {
     let gh_out = run_cli(&["audit", lapsed_s, "--as-of=2026-11-20", "--format=github"]);
     assert_eq!(gh_out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&gh_out.stdout).starts_with("::error file="));
+}
+
+#[test]
+fn audit_osi_command_enforces_its_gate() {
+    let clean = semantic_fixture("osi-clean.yaml");
+    let ok = run_cli(&["audit-osi", clean.to_str().unwrap()]);
+    assert_eq!(ok.status.code(), Some(0));
+    let ok_text = String::from_utf8_lossy(&ok.stdout);
+    assert!(ok_text.contains("AUDIT-OSI"), "summary missing: {ok_text}");
+    assert!(
+        ok_text.contains("findings=0"),
+        "clean model must pass: {ok_text}"
+    );
+
+    let scope = semantic_fixture("osi-metric-scope-dataset.yaml");
+    let bad = run_cli(&["audit-osi", scope.to_str().unwrap()]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad.stdout).contains("METRIC_SCOPE_VIOLATION"));
+
+    let key = semantic_fixture("osi-dangling-key.yaml");
+    let bad_json = run_cli(&["audit-osi", key.to_str().unwrap(), "--format", "json"]);
+    assert_eq!(bad_json.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_json.stdout).contains("\"DANGLING_KEY_FIELD\""));
+
+    let missing = run_cli(&["audit-osi", "no-such-model.yaml"]);
+    assert_eq!(missing.status.code(), Some(2));
 }
 
 #[test]

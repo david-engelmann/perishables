@@ -1,0 +1,17 @@
+version: 0.3.0.dev0
+name: legacy_extensions
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: order_id
+        expression:
+          sql: order_id
+    custom_extensions:
+      - vendor_name: DBT
+        data:
+          materialized: table
+custom_extensions:
+  - vendor_name: DBT
+    data:
+      project_name: legacy_project

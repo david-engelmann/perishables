@@ -1,0 +1,30 @@
+version: 0.3.0.dev0
+name: relationship_synonym
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+      - name: customer_id
+        datatype: integer
+    primary_key:
+      - order_id
+  - name: customer
+    source: db.public.customer
+    fields:
+      - name: customer_id
+        datatype: integer
+    primary_key:
+      - customer_id
+relationships:
+  - name: orders_to_customer
+    from: orders
+    from_columns:
+      - customer_id
+    to: customer
+    to_columns:
+      - customer_id
+    ai_context:
+      synonyms:
+        - customer

@@ -33,6 +33,10 @@ Reads `semantic_manifest.json` and full `manifest.json` (`semantic_models` and `
 
 Reads Ossie JSON and YAML documents identically. Datasets map to models, fields map to dimensions, root `relationships` map to join edges, and `ai_context.synonyms` at model, dataset, field, and metric scope enter collision detection.
 
+### Apache Ossie audit (`audit-osi`)
+
+The audit surface checks an Ossie document in the current core specification shape (0.3.0.dev0) against its own declarations, rather than grading it in the format-blind model. Keys must name declared fields, relationship endpoints and columns must resolve to declared fields in matching counts, metric expressions must obey the Metric Scoping rules for the scope they are declared in, field and dataset-scoped metric names must not collide inside their shared namespace, and `ai_context` synonyms must not name a different declared entity or be shared between two entities. Documents carrying constructs the current spec removed (the `semantic_model` array shape, the `custom_extensions` name) are reported as legacy shape. The design record is `docs/DESIGN-OSI.md`. The finding codes and their fixtures are mapped in `docs/CLAIMS.md`.
+
 ### Snowflake semantic views (`grade-snowflake`)
 
 Reads semantic view YAML exported via `SYSTEM$READ_YAML_FROM_SEMANTIC_VIEW`. Tables map to models, `facts` map to measures, `dimensions` and `time_dimensions` map to dimensions, `synonyms` map to aliases, `relationships` map to joins, and `verified_queries` populate both `verifications` (accepting integer epoch seconds or RFC 3339 timestamps in `verified_at`) and `ground_truth`. Callers pass object-metadata modification time via `--changed-at` to enable `LAPSED_VERIFIED_QUERY`.

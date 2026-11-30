@@ -11,7 +11,7 @@ use perishables::execute::{
 };
 use perishables::render::{
     CorpusFixtureSummary, GradeBatchEntry, OutputFormat, render_audit, render_corpus, render_drift,
-    render_grade, render_grade_batch,
+    render_grade, render_grade_batch, render_osi_audit,
 };
 use perishables_core::{
     AuditClock, Bundle, Finding, TierReport, check_currency, check_drift, check_freshness,
@@ -33,6 +33,7 @@ COMMANDS:
   grade             Grade semantic-layer definitions with --ecosystem or auto-detection
   grade-dbt         Grade a dbt semantic manifest (manifest.json or semantic_manifest.json)
   grade-ossie       Grade an Apache Ossie model (.json or .yaml)
+  audit-osi         Audit an Apache Ossie model against its own declarations (.json or .yaml)
   grade-snowflake   Grade a Snowflake semantic view (.yaml)
   grade-databricks  Grade a Databricks Genie serialized space (.json)
   grade-cube        Grade a Cube model (meta .json, .yaml, or .js)
@@ -142,6 +143,14 @@ USAGE:
   perishables grade-ossie <MODEL.JSON|MODEL.YAML> [--format text|json|sarif|github] [--output <PATH>]
 ",
         ),
+        "audit-osi" => Some(
+            "\
+perishables audit-osi - Audit an Apache Ossie model against its own declarations (.json or .yaml)
+
+USAGE:
+  perishables audit-osi <MODEL.JSON|MODEL.YAML> [--format text|json] [--output <PATH>]
+",
+        ),
         "grade-snowflake" => Some(
             "\
 perishables grade-snowflake - Grade a Snowflake semantic view YAML
@@ -212,6 +221,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("audit") => audit(&args[1..]),
+        Some("audit-osi") => audit_osi_command(&args[1..]),
         Some("corpus") => corpus(&args[1..]),
         Some("completions") => completions_cmd(&args[1..]),
         Some("drift") => drift(&args[1..]),
@@ -899,6 +909,92 @@ fn grade_ecosystem(args: &[String], ecosystem: &'static str, tag: &'static str) 
         return ExitCode::SUCCESS;
     }
     grade_ecosystem_inner(args, ecosystem, tag)
+}
+
+fn audit_osi_command(args: &[String]) -> ExitCode {
+    if has_help_flag(args) {
+        print!("{}", subcommand_help("audit-osi").unwrap_or(ROOT_HELP));
+        return ExitCode::SUCCESS;
+    }
+    let mut format = OutputFormat::Text;
+    let mut output: Option<PathBuf> = None;
+    let mut paths: Vec<String> = Vec::new();
+    let mut end_of_flags = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if !end_of_flags && arg == "--" {
+            end_of_flags = true;
+            i += 1;
+            continue;
+        }
+        if !end_of_flags && arg.starts_with('-') && arg != "-" {
+            let (flag, inline) = split_flag(arg);
+            match flag {
+                "--format" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => match v.as_str() {
+                        "text" => format = OutputFormat::Text,
+                        "json" => format = OutputFormat::Json,
+                        _ => {
+                            eprintln!("unknown --format {v} for audit-osi (expected text or json)");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    Err(c) => return c,
+                },
+                "--output" | "-o" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => output = Some(PathBuf::from(v)),
+                    Err(c) => return c,
+                },
+                _ => {
+                    eprintln!("unknown flag {flag}");
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            paths.push(arg.clone());
+        }
+        i += 1;
+    }
+    if paths.is_empty() {
+        eprintln!("AUDIT-OSI requires a model file");
+        return ExitCode::from(2);
+    }
+    if paths.len() > 1 {
+        eprintln!("unexpected positional argument {}", paths[1]);
+        return ExitCode::from(2);
+    }
+    let path = &paths[0];
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(err) => {
+            eprintln!("cannot read {path}: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    let model = if path.ends_with(".yaml") || path.ends_with(".yml") {
+        perishables_semantic::read_osi_yaml(&text)
+    } else {
+        perishables_semantic::read_osi_model(&text)
+    };
+    let model = match model {
+        Ok(m) => m,
+        Err(err) => {
+            eprintln!("cannot parse {path}: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    let findings = perishables_semantic::audit_osi(&model);
+    let notes = perishables_semantic::osi_notes(&model);
+    let rendered = render_osi_audit(format, &model, &findings, &notes);
+    if let Err(c) = emit_report(&rendered, output.as_deref()) {
+        return c;
+    }
+    if findings.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
 fn grade_ecosystem_inner(args: &[String], ecosystem: &str, tag: &str) -> ExitCode {

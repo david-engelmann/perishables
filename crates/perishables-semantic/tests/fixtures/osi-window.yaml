@@ -1,0 +1,23 @@
+version: 0.3.0.dev0
+name: window_metrics
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+      - name: amount
+        datatype: decimal
+    primary_key:
+      - order_id
+metrics:
+  - name: ranked_amount
+    expression:
+      dialects:
+        - dialect: OSSIE_SQL_2026
+          expression: RANK() OVER (PARTITION BY orders.order_id ORDER BY orders.amount DESC)
+  - name: running_total
+    expression:
+      dialects:
+        - dialect: OSSIE_SQL_2026
+          expression: SUM(orders.amount) OVER (ORDER BY orders.order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
