@@ -153,7 +153,7 @@ mod tests {
         .expect("a hashed report yields a statement");
         assert_eq!(
             statement,
-            "{\"_type\": \"https://in-toto.io/Statement/v1\", \"subject\": [{\"name\": \"revenue\", \"digest\": {\"sha256\": \"ab12\"}}], \"predicateType\": \"https://david-engelmann.github.io/perishables/attestation/v1\", \"predicate\": {\"verdict\": \"RECOMPUTED_MATCH\", \"claimed\": \"3\", \"recomputed\": \"3\", \"profile\": \"python\", \"auditor\": {\"name\": \"perishables\", \"version\": \"0.1.4\"}, \"asOf\": \"2026-11-20\", \"timeoutMs\": 5000}}"
+            "{\"_type\": \"https://in-toto.io/Statement/v1\", \"subject\": [{\"name\": \"revenue\", \"digest\": {\"sha256\": \"ab12\"}}], \"predicateType\": \"https://david-engelmann.github.io/perishables/attestation/v1\", \"predicate\": {\"verdict\": \"RECOMPUTED_MATCH\", \"claimed\": \"3\", \"recomputed\": \"3\", \"profile\": \"python\", \"auditor\": {\"name\": \"perishables\", \"version\": \"0.2.0\"}, \"asOf\": \"2026-11-20\", \"timeoutMs\": 5000}}"
         );
     }
 

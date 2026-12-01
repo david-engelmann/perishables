@@ -38,7 +38,7 @@ Every concept with `type: Attested Computation` receives one verdict.
 The predicate type is `https://david-engelmann.github.io/perishables/attestation/v1`, versioned under the project's own documentation domain. A Statement for the corpus mismatch fixture, exactly as emitted:
 
 ```json
-{"_type": "https://in-toto.io/Statement/v1", "subject": [{"name": "computations/row-count", "digest": {"sha256": "dbf72968bb556fdb234b25cebb11bacf1c8a77f5c8bf50b6ca49054936dcf601"}}], "predicateType": "https://david-engelmann.github.io/perishables/attestation/v1", "predicate": {"verdict": "MISMATCH", "claimed": "42", "recomputed": "3", "profile": "python", "auditor": {"name": "perishables", "version": "0.1.4"}, "asOf": "2026-11-20", "timeoutMs": 5000}}
+{"_type": "https://in-toto.io/Statement/v1", "subject": [{"name": "computations/row-count", "digest": {"sha256": "dbf72968bb556fdb234b25cebb11bacf1c8a77f5c8bf50b6ca49054936dcf601"}}], "predicateType": "https://david-engelmann.github.io/perishables/attestation/v1", "predicate": {"verdict": "MISMATCH", "claimed": "42", "recomputed": "3", "profile": "python", "auditor": {"name": "perishables", "version": "0.2.0"}, "asOf": "2026-11-20", "timeoutMs": 5000}}
 ```
 
 The envelope discipline is shared with the fleet's verifier export, point for point:
