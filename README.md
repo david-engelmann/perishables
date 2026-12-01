@@ -62,6 +62,8 @@ RESULT FAIL findings=1
 | Hash in-bundle source files and compare recorded SHA-256 digests | Write into the audited directory |
 | Run deterministic Python attestation blocks in an isolated scratch directory | Start any subprocess under `--no-exec` |
 | Grade seven semantic layer formats through one `Definition` graph | Need a network connection or third-party crates |
+| Audit an Apache Ossie model against its own declarations with `audit-osi` | Edit the model it audits |
+| Print in-toto attestation statements with `audit --attest`, or DSSE envelopes with `--attest-dsse` | Write a statement into the bundle: carrying it is the author's step |
 
 ## Related repos
 
