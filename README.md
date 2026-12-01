@@ -29,6 +29,46 @@
 
 Verified documentation and BI metric definitions decay silently: a concept regenerated after its last human review keeps a stale `human-reviewed` label, a referenced CSV extract changes on disk, an attested Python figure stops matching its code block, or a LookML measure references a deleted field. Schema linters pass every one of those files because the YAML, JSON, or LookML syntax is still valid. `perishables` evaluates whether those claims hold at an explicit `--as-of` instant.
 
+## Run it from a clone
+
+Build the CLI, then audit one clean fixture bundle and one with a planted lapsed review, both pinned to the same date:
+
+```sh
+git clone https://github.com/david-engelmann/perishables
+cd perishables
+cargo build --locked -p perishables --bin perishables
+target/debug/perishables audit corpus/fixtures/clean-team-verified --as-of 2026-11-20 --no-exec
+target/debug/perishables audit corpus/fixtures/t1-lapsed --as-of 2026-11-20 --no-exec
+```
+
+Real output of the two audits. The first exits 0. The second exits 1, because the concept's `human-reviewed` label recomputes to `unverified`: its last review predates its last regeneration.
+
+```text
+BUNDLE corpus/fixtures/clean-team-verified as-of 2026-11-20 concepts=1
+  TIER metrics/team-metric raw=machine-confirmed recomputed=machine-confirmed
+RESULT PASS findings=0
+BUNDLE corpus/fixtures/t1-lapsed as-of 2026-11-20 concepts=1
+  TIER metrics/revenue raw=human-reviewed recomputed=unverified
+  FINDING metrics/revenue LAPSED_VERIFICATION verified at 2026-06-25T09:00:00Z predates generated at 2026-10-01T14:00:00Z
+RESULT FAIL findings=1
+```
+
+## Scope and boundaries
+
+| perishables does | perishables does not |
+| --- | --- |
+| Recompute each concept's tier from its verification events | Trust a self-reported tier label |
+| Judge freshness against the `--as-of` date you pass | Read the system clock or file `mtime` |
+| Hash in-bundle source files and compare recorded SHA-256 digests | Write into the audited directory |
+| Run deterministic Python attestation blocks in an isolated scratch directory | Start any subprocess under `--no-exec` |
+| Grade seven semantic layer formats through one `Definition` graph | Need a network connection or third-party crates |
+| Audit an Apache Ossie model against its own declarations with `audit-osi` | Edit the model it audits |
+| Print in-toto attestation statements with `audit --attest`, or DSSE envelopes with `--attest-dsse` | Write a statement into the bundle: carrying it is the author's step |
+
+## Related repos
+
+- [anchorwatch](https://github.com/david-engelmann/anchorwatch), an upkeep engine for OKF v0.3 bundles whose core consumes the perishables core library through its auditor contract.
+
 ---
 
 ## Why Syntax Validation Passes Decayed Truth
