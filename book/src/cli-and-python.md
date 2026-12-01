@@ -67,6 +67,18 @@
 | `BENCHMARK_WITHOUT_ANSWER` | Stored ground-truth benchmark or verified query has an empty question or empty SQL |
 | `AMBIGUOUS_JOIN_PATH` | Direct and multi-hop relationships connect the same model pair at conflicting grains |
 
+### OSI audit (`7` codes)
+
+| Code | Trigger |
+| --- | --- |
+| `LEGACY_DOCUMENT_SHAPE` | Document carries a construct the current OSI core specification removed or declares a superseded version |
+| `DANGLING_KEY_FIELD` | Primary or unique key names a field the dataset does not declare |
+| `DUPLICATE_KEY_FIELD` | Key names one field twice, compared case-insensitively |
+| `DANGLING_RELATIONSHIP_ENDPOINT` | Relationship names an undeclared endpoint dataset, a column naming an undeclared field, or mismatched from/to column counts |
+| `METRIC_SCOPE_VIOLATION` | Metric expression references what its scope forbids under the OSI Metric Scoping rules |
+| `SHARED_NAMESPACE_COLLISION` | Field and dataset-scoped metric share a name in one dataset, or dataset or model-scoped metric names repeat |
+| `SYNONYM_CLAIM_CONFLICT` | `ai_context` synonym names a different declared entity or is claimed by two distinct bearers |
+
 ## Python SDK reference (`perishables`)
 
 All functions live at the top level of `import perishables` and rely exclusively on the Python standard library.
@@ -74,6 +86,7 @@ All functions live at the top level of `import perishables` and rely exclusively
 ### Core functions
 
 - `audit(bundle_path, *, as_of, no_exec=False, timing=False, binary=None) -> AuditReport`
+- `audit_osi(model, *, binary=None) -> OsiReport`
 - `audit_sarif(bundle, *, as_of, no_exec=False, output=None, binary=None) -> dict[str, Any]`
 - `attest(bundle_path, *, as_of, dsse=False, no_exec=False, binary=None) -> tuple[dict[str, Any], ...]`
 - `drift(bundle_path, *, binary=None) -> DriftReport`

@@ -126,6 +126,13 @@ perishables audit ./knowledge-bundle --as-of 2026-11-20 --format json
 perishables audit ./untrusted-bundle --as-of 2026-11-20 --no-exec --format json
 perishables drift ./knowledge-bundle --format json
 
+# Emit re-execution verdicts as an in-toto Statement, or a DSSE envelope around it
+perishables audit ./knowledge-bundle --as-of 2026-11-20 --attest
+perishables audit ./knowledge-bundle --as-of 2026-11-20 --attest-dsse
+
+# Audit an OSI (Apache Ossie) semantic model against its own declarations
+perishables audit-osi ./model.yaml
+
 # Grade LookML, dbt, Snowflake, Databricks, Cube, Ossie, or AtScale offline
 perishables grade-looker views/orders.view.lookml models/sales.model.lookml
 perishables grade-dbt target/manifest.json
@@ -163,7 +170,7 @@ sarif_doc = perishables.grade_sarif(["orders.view.lookml"], ecosystem="looker")
 
 ---
 
-## Complete Finding Taxonomy (18 Deterministic Codes)
+## Complete Finding Taxonomy (25 Deterministic Codes)
 
 All finding codes are closed under semantic versioning and mapped 1-to-1 to fixtures in [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md):
 
@@ -195,6 +202,18 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | `BENCHMARK_WITHOUT_ANSWER` | Ground-truth benchmark or verified query has an empty natural-language question or empty expected SQL. |
 | `AMBIGUOUS_JOIN_PATH` | Two models connect both directly and via a 2- or 3-edge alternate join route at a different grain (fan-trap). |
 
+### OSI Audit Findings (`perishables-semantic`, via `audit-osi`)
+
+| Code | Trigger condition |
+| --- | --- |
+| `LEGACY_DOCUMENT_SHAPE` | Document carries a construct the current OSI core specification removed (`custom_extensions`, the `semantic_model` array shape, root-level `dialects` or `vendors` declarations) or declares a superseded version. |
+| `DANGLING_KEY_FIELD` | A primary or unique key names a field the dataset does not declare. |
+| `DUPLICATE_KEY_FIELD` | A key names one field twice, compared case-insensitively. |
+| `DANGLING_RELATIONSHIP_ENDPOINT` | A relationship names an undeclared endpoint dataset, a column naming an undeclared field, or mismatched from/to column counts. |
+| `METRIC_SCOPE_VIOLATION` | A metric expression references what its scope forbids under the OSI Metric Scoping rules (another dataset's field from dataset scope, an unqualified field or metric name in model scope, a malformed `AGG` call, a `FILTER` clause, or a shadowed `source` reference). |
+| `SHARED_NAMESPACE_COLLISION` | A field and a dataset-scoped metric share a name in one dataset, or dataset names or model-scoped metric names repeat, compared case-insensitively. |
+| `SYNONYM_CLAIM_CONFLICT` | An `ai_context` synonym names a different declared dataset, field, or metric, or two distinct bearers claim the same synonym. |
+
 ---
 
 ## Zero-Dependency Workspace & Specifications
@@ -205,7 +224,7 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | [`perishables-semantic`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables-semantic/README.md) | `0` (`std` only) | Native JSON, YAML, JS `cube()`/`view()`, and LookML lexers/parsers plus format-blind `Definition` grading. |
 | [`perishables`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables/README.md) | `0` (`std` only) | CLI binary, AST-screened Python attestation runner, canonical JSON & OASIS SARIF 2.1.0 renderers, corpus gate, and shell completions. |
 
-- **Specifications:** [Published Documentation Book](https://david-engelmann.github.io/perishables/) · [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ARCHITECTURE.md) · [`docs/DESIGN.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md) · [`docs/ATTESTATION.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ATTESTATION.md) · [`docs/CROSS-ECOSYSTEM.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md) · [`docs/LOOKML.md`](https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md) · [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md)
+- **Specifications:** [Published Documentation Book](https://david-engelmann.github.io/perishables/) · [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ARCHITECTURE.md) · [`docs/DESIGN.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md) · [`docs/ATTESTATION.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ATTESTATION.md) · [`docs/DESIGN-OSI.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-OSI.md) · [`docs/CROSS-ECOSYSTEM.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md) · [`docs/LOOKML.md`](https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md) · [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md)
 - **Guides & Policies:** [`docs/COMPARISON.md`](https://github.com/david-engelmann/perishables/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/perishables/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/perishables/tree/main/examples) · [`fuzz/`](https://github.com/david-engelmann/perishables/tree/main/fuzz) · [`AGENTS.md`](https://github.com/david-engelmann/perishables/blob/main/AGENTS.md) · [`SECURITY.md`](https://github.com/david-engelmann/perishables/blob/main/SECURITY.md)
 
 ## License

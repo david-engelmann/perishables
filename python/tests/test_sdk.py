@@ -26,6 +26,7 @@ class PerishablesSdkTests(unittest.TestCase):
         self.assertEqual(perishables.version(), perishables.__version__)
         expected_exports = {
             "attest",
+            "audit_osi",
             "audit_sarif",
             "completions",
             "grade_atscale",
@@ -101,6 +102,24 @@ class PerishablesSdkTests(unittest.TestCase):
             "DANGLING_METRIC_REFERENCE",
             {f.code for f in dangling.findings},
         )
+        with self.assertRaises(perishables.PerishablesError) as ctx:
+            dangling.raise_for_findings()
+        self.assertEqual(ctx.exception.exit_code, 1)
+
+    def test_audit_osi_clean_and_dangling_key(self) -> None:
+        clean = perishables.audit_osi(SEMANTIC_FIXTURES / "osi-clean.yaml")
+        self.assertTrue(clean.passed)
+        self.assertEqual(clean.exit_code, 0)
+        self.assertEqual(clean.command, "audit-osi")
+        self.assertEqual(clean.ecosystem, "osi")
+        self.assertEqual(clean.findings, ())
+        self.assertIsNotNone(clean.counts)
+        clean.raise_for_findings()
+
+        dangling = perishables.audit_osi(SEMANTIC_FIXTURES / "osi-dangling-key.yaml")
+        self.assertFalse(dangling.passed)
+        self.assertEqual(dangling.exit_code, 1)
+        self.assertEqual([f.code for f in dangling.findings], ["DANGLING_KEY_FIELD"])
         with self.assertRaises(perishables.PerishablesError) as ctx:
             dangling.raise_for_findings()
         self.assertEqual(ctx.exception.exit_code, 1)
