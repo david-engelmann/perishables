@@ -74,6 +74,7 @@ fn help_and_version_exit_zero_across_all_subcommands() {
         &["grade", "--help"],
         &["grade-dbt", "--help"],
         &["grade-ossie", "--help"],
+        &["audit-osi", "--help"],
         &["grade-snowflake", "--help"],
         &["grade-databricks", "--help"],
         &["grade-cube", "--help"],
@@ -227,6 +228,123 @@ fn audit_is_byte_identical_and_supports_no_exec_timing_and_output_formats() {
     let gh_out = run_cli(&["audit", lapsed_s, "--as-of=2026-11-20", "--format=github"]);
     assert_eq!(gh_out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&gh_out.stdout).starts_with("::error file="));
+}
+
+#[test]
+fn audit_osi_command_enforces_its_gate() {
+    let clean = semantic_fixture("osi-clean.yaml");
+    let ok = run_cli(&["audit-osi", clean.to_str().unwrap()]);
+    assert_eq!(ok.status.code(), Some(0));
+    let ok_text = String::from_utf8_lossy(&ok.stdout);
+    assert!(ok_text.contains("AUDIT-OSI"), "summary missing: {ok_text}");
+    assert!(
+        ok_text.contains("findings=0"),
+        "clean model must pass: {ok_text}"
+    );
+
+    let scope = semantic_fixture("osi-metric-scope-dataset.yaml");
+    let bad = run_cli(&["audit-osi", scope.to_str().unwrap()]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad.stdout).contains("METRIC_SCOPE_VIOLATION"));
+
+    let key = semantic_fixture("osi-dangling-key.yaml");
+    let bad_json = run_cli(&["audit-osi", key.to_str().unwrap(), "--format", "json"]);
+    assert_eq!(bad_json.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_json.stdout).contains("\"DANGLING_KEY_FIELD\""));
+
+    let missing = run_cli(&["audit-osi", "no-such-model.yaml"]);
+    assert_eq!(missing.status.code(), Some(2));
+}
+
+#[test]
+fn audit_attest_flags_emit_statements_and_envelopes() {
+    let mismatch = corpus_fixture("t5-attested-mismatch");
+    let mismatch_s = mismatch.to_str().unwrap();
+
+    // --attest prints the bare in-toto Statement after the report;
+    // the exit code stays the audit verdict's.
+    let out = run_cli(&["audit", mismatch_s, "--as-of=2026-11-20", "--attest"]);
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("\"_type\": \"https://in-toto.io/Statement/v1\""));
+    assert!(text.contains("\"verdict\": \"MISMATCH\""));
+    assert!(text.contains(
+        "\"predicateType\": \"https://david-engelmann.github.io/perishables/attestation/v1\""
+    ));
+
+    // Byte-identical across runs: elapsed time never enters the
+    // statement.
+    let out2 = run_cli(&["audit", mismatch_s, "--as-of=2026-11-20", "--attest"]);
+    assert_eq!(out.stdout, out2.stdout);
+
+    // --attest-dsse takes precedence over --attest and wraps the
+    // statement instead of printing it bare.
+    let dsse = run_cli(&[
+        "audit",
+        mismatch_s,
+        "--as-of=2026-11-20",
+        "--attest",
+        "--attest-dsse",
+    ]);
+    assert_eq!(dsse.status.code(), Some(1));
+    let dsse_text = String::from_utf8_lossy(&dsse.stdout);
+    assert!(dsse_text.contains("\"payloadType\": \"application/vnd.in-toto+json\""));
+    assert!(dsse_text.contains("\"signatures\": []"));
+    assert!(
+        !dsse_text.contains("\"_type\""),
+        "the envelope replaces the bare statement"
+    );
+
+    // A structured format on stdout refuses the attest flags,
+    // because statements after the report would corrupt it.
+    for format in ["json", "sarif", "github"] {
+        for flag in ["--attest", "--attest-dsse"] {
+            let refused = run_cli(&[
+                "audit",
+                mismatch_s,
+                "--as-of=2026-11-20",
+                &format!("--format={format}"),
+                flag,
+            ]);
+            assert_eq!(
+                refused.status.code(),
+                Some(2),
+                "expected exit 2 for --format {format} with {flag} on stdout"
+            );
+        }
+    }
+
+    // With --output the streams separate: the file holds the JSON
+    // report and stdout holds exactly the statement.
+    let report_file = temp_path("audit-attest.json");
+    let separated = run_cli(&[
+        "audit",
+        mismatch_s,
+        "--as-of=2026-11-20",
+        "--format=json",
+        "--output",
+        report_file.to_str().unwrap(),
+        "--attest",
+    ]);
+    assert_eq!(separated.status.code(), Some(1));
+    let report_text = std::fs::read_to_string(&report_file).expect("read json report");
+    let _ = std::fs::remove_file(&report_file);
+    assert!(report_text.contains("\"result\": \"FAIL\""));
+    let stdout_text = String::from_utf8_lossy(&separated.stdout);
+    assert!(stdout_text.contains("\"_type\": \"https://in-toto.io/Statement/v1\""));
+    assert!(!stdout_text.contains("\"result\": \"FAIL\""));
+
+    // With --no-exec the computation still binds, so its statement
+    // is emitted and honestly carries the SKIPPED verdict.
+    let skipped = run_cli(&[
+        "audit",
+        mismatch_s,
+        "--as-of=2026-11-20",
+        "--no-exec",
+        "--attest",
+    ]);
+    assert_eq!(skipped.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&skipped.stdout).contains("\"verdict\": \"SKIPPED\""));
 }
 
 #[test]

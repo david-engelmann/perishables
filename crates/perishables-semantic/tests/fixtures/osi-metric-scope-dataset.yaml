@@ -1,0 +1,19 @@
+version: 0.3.0.dev0
+name: metric_scope_dataset
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: amount
+        expression:
+          sql: amount
+    metrics:
+      - name: email_reach
+        expression:
+          sql: COUNT(DISTINCT email)
+  - name: customers
+    source: sales.public.customers
+    fields:
+      - name: email
+        expression:
+          sql: email

@@ -1,0 +1,15 @@
+version: 0.3.0.dev0
+name: dangling_key
+datasets:
+  - name: orders
+    source: sales.public.orders
+    primary_key:
+      - order_id
+      - region_code
+    fields:
+      - name: order_id
+        expression:
+          sql: order_id
+      - name: amount
+        expression:
+          sql: amount

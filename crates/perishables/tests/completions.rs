@@ -4,8 +4,27 @@ use std::str::FromStr;
 
 use perishables::completions::{Shell, completions_script, write_completions};
 
+#[test]
+fn binary_completions_output_matches_the_library_scripts() {
+    // The binary is the third surface beside the library and the
+    // Python SDK strings; this keeps the three from drifting.
+    for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::PowerShell] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_perishables"))
+            .args(["completions", &shell.to_string()])
+            .output()
+            .expect("run the built binary");
+        assert!(out.status.success(), "completions {shell} failed");
+        assert_eq!(
+            String::from_utf8(out.stdout).expect("utf8 completions"),
+            completions_script(shell),
+            "the binary's {shell} script differs from the library's"
+        );
+    }
+}
+
 const EXPECTED_SUBCOMMANDS: &[&str] = &[
     "audit",
+    "audit-osi",
     "completions",
     "corpus",
     "drift",

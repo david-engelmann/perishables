@@ -49,6 +49,7 @@ Grade individual vendor files with `grade-<ecosystem>` or pass multiple files ac
 ```sh
 perishables grade-dbt manifest.json
 perishables grade-ossie model.yaml
+perishables audit-osi model.yaml
 perishables grade-snowflake view.yaml --changed-at 2026-11-20
 perishables grade-databricks space.json
 perishables grade-cube model.js
@@ -90,7 +91,7 @@ lookml.raise_for_findings()
 
 ## 5. Wire into GitHub Actions
 
-Use the composite action at `david-engelmann/perishables@v0.1.4` to annotate pull requests directly:
+Use the composite action at `david-engelmann/perishables@v0.2.0` to annotate pull requests directly:
 
 ```yaml
 name: Trust Gate
@@ -101,13 +102,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: david-engelmann/perishables@v0.1.4
+      - uses: david-engelmann/perishables@v0.2.0
         with:
           command: audit
           path: ./knowledge-bundle
           as-of: "2026-11-20"
           format: github
-      - uses: david-engelmann/perishables@v0.1.4
+      - uses: david-engelmann/perishables@v0.2.0
         with:
           command: grade-looker
           path: "views/orders.view.lookml models/sales.model.lookml"

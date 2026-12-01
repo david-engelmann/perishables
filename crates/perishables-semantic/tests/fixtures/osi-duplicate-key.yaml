@@ -1,0 +1,13 @@
+version: 0.3.0.dev0
+name: duplicate_key
+datasets:
+  - name: customers
+    source: sales.public.customers
+    unique_keys:
+      -
+        - email
+        - EMAIL
+    fields:
+      - name: email
+        expression:
+          sql: email

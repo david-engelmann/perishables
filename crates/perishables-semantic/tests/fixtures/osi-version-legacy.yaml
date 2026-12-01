@@ -1,0 +1,10 @@
+version: 0.2.0.dev0
+name: version_legacy
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+    primary_key:
+      - order_id

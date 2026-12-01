@@ -41,6 +41,20 @@ Every load-bearing promise in `README.md` and `docs/` maps directly to a CI guar
 | `BENCHMARK_WITHOUT_ANSWER` | `crates/perishables-semantic/tests/fixtures/databricks-benchmark.json` | A stored benchmark whose question or expected SQL is empty cannot be graded and is flagged. |
 | `AMBIGUOUS_JOIN_PATH` | `crates/perishables-semantic/tests/fixtures/cube-fan.json` | Two models joined by both a direct route and a longer alternate route are flagged as a fan trap. |
 
+## OSI audit finding codes (`audit-osi`)
+
+The OSI audit checks an Apache Ossie document in the current core specification shape against its own declarations. Its codes live in their own closed set beside the grading codes above. Fixtures are in `crates/perishables-semantic/tests/fixtures/` and the enforcing suite is `crates/perishables-semantic/tests/osi.rs`.
+
+| Finding code | Planted-defect fixture(s) | What the gate proves |
+| --- | --- | --- |
+| `LEGACY_DOCUMENT_SHAPE` | `osi-legacy-extensions.yaml`, `osi-legacy-array.yaml`, `osi-version-legacy.yaml`, `osi-legacy-below-dataset.yaml`, `osi-legacy-root-declarations.yaml` | A document carrying a construct the current spec removed (the `custom_extensions` name, the `semantic_model` array shape, root level `dialects` and `vendors` declarations) or declaring a superseded version is flagged at each level it appears. |
+| `DANGLING_KEY_FIELD` | `osi-dangling-key.yaml` | A primary or unique key naming a field the dataset does not declare is flagged per reference. |
+| `DUPLICATE_KEY_FIELD` | `osi-duplicate-key.yaml` | A key naming one field twice, case-insensitively, is flagged. |
+| `DANGLING_RELATIONSHIP_ENDPOINT` | `osi-dangling-relationship.yaml` | A relationship column naming a field its endpoint dataset does not declare is flagged per reference. |
+| `METRIC_SCOPE_VIOLATION` | `osi-metric-scope-dataset.yaml`, `osi-metric-scope-model.yaml`, `osi-agg-field.yaml`, `osi-dialect-scope.yaml`, `osi-source-field.yaml` | A metric expression referencing what its scope forbids (another dataset's field, an unqualified name in model scope, `AGG` of a field, a dialects-only expression, a `source` reference where a field named `source` shadows it) is flagged per reference. |
+| `SHARED_NAMESPACE_COLLISION` | `osi-namespace-collision.yaml`, `osi-duplicate-dataset.yaml` | A field and a dataset-scoped metric sharing one name inside a dataset's shared namespace is flagged, as are duplicate dataset names and duplicate model-scoped metric names, both of which their schemas define as unique identifiers. |
+| `SYNONYM_CLAIM_CONFLICT` | `osi-synonym-names-another.yaml`, `osi-synonym-shared.yaml`, `osi-relationship-synonym.yaml` | A synonym naming a different declared entity, or claimed by two entities, is flagged per claim, at every bearer level including relationships. |
+
 | Ecosystem | Input shapes | Enforcing test suites |
 | --- | --- | --- |
 | dbt Semantic Layer | `semantic_manifest.json` and full `manifest.json` | `crates/perishables-semantic/tests/` and `crates/perishables/tests/cli.rs` |

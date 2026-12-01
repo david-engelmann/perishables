@@ -1,0 +1,18 @@
+version: 0.3.0.dev0
+name: dialect_scope
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+      - name: amount
+        datatype: decimal
+    primary_key:
+      - order_id
+metrics:
+  - name: loose_total
+    expression:
+      dialects:
+        - dialect: OSSIE_SQL_2026
+          expression: SUM(amount)

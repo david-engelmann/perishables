@@ -1,0 +1,68 @@
+version: 0.3.0.dev0
+name: clean_sales
+description: A small sales model whose claims all check out.
+datasets:
+  - name: orders
+    source: sales.public.orders
+    description: One row per order.
+    primary_key:
+      - order_id
+    fields:
+      - name: order_id
+        expression:
+          sql: o_orderkey
+        description: Order identifier.
+      - name: customer_id
+        expression:
+          sql: o_custkey
+        description: Customer identifier.
+      - name: amount
+        expression:
+          sql: o_totalprice
+        description: Order amount.
+        ai_context:
+          synonyms:
+            - order total
+    metrics:
+      - name: total_amount
+        expression:
+          sql: SUM(amount)
+        description: Total order amount.
+      - name: avg_ticket
+        expression:
+          sql: SUM(source.o_totalprice) / COUNT(order_id)
+        description: Average order amount over source rows.
+  - name: customers
+    source: sales.public.customers
+    description: One row per customer.
+    primary_key:
+      - id
+    fields:
+      - name: id
+        expression:
+          sql: c_custkey
+        description: Customer identifier.
+      - name: email
+        expression:
+          sql: c_email
+        description: Customer email.
+        ai_context:
+          synonyms:
+            - contact email
+relationships:
+  - name: orders_to_customers
+    from: orders
+    to: customers
+    from_columns:
+      - customer_id
+    to_columns:
+      - id
+metrics:
+  - name: revenue_per_customer
+    expression:
+      sql: SUM(orders.amount) / COUNT(DISTINCT customers.id)
+    description: Revenue per customer.
+  - name: total_via_agg
+    expression:
+      sql: AGG(orders.total_amount)
+    description: Total amount through the dataset metric.

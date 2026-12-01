@@ -1,0 +1,18 @@
+version: 0.3.0.dev0
+name: synonym_names_another
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: amount
+        expression:
+          sql: amount
+        ai_context:
+          synonyms:
+            - email
+  - name: customers
+    source: sales.public.customers
+    fields:
+      - name: email
+        expression:
+          sql: email

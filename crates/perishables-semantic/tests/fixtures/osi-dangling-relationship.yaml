@@ -1,0 +1,23 @@
+version: 0.3.0.dev0
+name: dangling_relationship
+datasets:
+  - name: orders
+    source: sales.public.orders
+    fields:
+      - name: customer_id
+        expression:
+          sql: customer_id
+  - name: customers
+    source: sales.public.customers
+    fields:
+      - name: id
+        expression:
+          sql: id
+relationships:
+  - name: orders_to_customers
+    from: orders
+    to: customers
+    from_columns:
+      - customer_id
+    to_columns:
+      - customer_key

@@ -2,6 +2,23 @@
 
 All notable changes to `perishables` and its published planted-defect corpus are recorded in this file.
 
+## [0.2.0] - 2026-11-30
+
+### OSI audit surface (`perishables-semantic`, `perishables`)
+
+- Added `audit-osi`, a structural audit of OSI (Open Semantic Interchange) semantic model documents beside the existing `grade-ossie` reader: key integrity, relationship endpoints, shared-namespace collisions, synonym claim conflicts, legacy document shapes, and the full Metric Scoping rule set over every expression form a document carries. The audit reads the current flat document shape and returns findings from a closed seven-code set. Its design record, including the interop run against the upstream project's examples and compliance ladder, is `docs/DESIGN-OSI.md`.
+- Fixed a false positive the interop refresh caught on the upstream Scott model, where a CAST type name was read as a field reference. A linear type mask over expression tokens now excludes cast type specifications from reference scanning, and casting an undeclared field still draws its finding.
+
+### Attestation wire format (`perishables`, `python/perishables`)
+
+- Added `--attest` and `--attest-dsse` to the audit command: re-execution verdicts are emitted as in-toto Statements, and with the second flag as DSSE envelopes carrying the exact statement bytes with an empty signature list, following the shared fleet envelope discipline recorded in `docs/ATTESTATION.md`. Statements are emitted only for computations that bound an artifact, and the flags refuse to share stdout with a structured report format. The Python SDK gains an `attest()` function returning the parsed statements or envelopes.
+
+### Design records (`docs/`)
+
+- Recorded the COGX origin-header grading (`docs/DESIGN-COGX.md`): headers in a real Cognee export carry provenance with no verification event behind them, and are worth a source citation, not a tier.
+- Recorded the Graphiti supersession reference comparison (`docs/DESIGN-GRAPHITI.md`): an end date is a truth boundary in Graphiti and a review boundary here, and the two are never mapped onto each other.
+- Recorded the RDF 1.2 triple-term interchange mapping for claim-level provenance (`docs/DESIGN-TRIPLE-TERMS.md`) and the Lemma-signed bundle evidence class (`docs/DESIGN-LEMMA-EVIDENCE.md`).
+
 ## [0.1.4] - 2026-11-29
 
 ### Windows installer, workflow pinning, and surface audit fixes (`install.ps1`, `.github/workflows/`, `README.md`, `docs/`)

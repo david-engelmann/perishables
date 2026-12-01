@@ -1,0 +1,14 @@
+version: 0.3.0.dev0
+name: legacy_root_declarations
+dialects:
+  - OSSIE_SQL_2026
+vendors:
+  - EXAMPLE
+datasets:
+  - name: orders
+    source: db.public.orders
+    fields:
+      - name: order_id
+        datatype: integer
+    primary_key:
+      - order_id

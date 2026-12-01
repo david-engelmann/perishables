@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tempfile
 from typing import Any, Sequence
 
 __all__ = [
@@ -25,6 +26,7 @@ __all__ = [
     "PerishablesError",
     "SemanticCounts",
     "TierRecord",
+    "attest",
     "audit",
     "audit_sarif",
     "completions",
@@ -43,7 +45,7 @@ __all__ = [
     "version",
 ]
 
-__version__ = "0.1.4"
+__version__ = "0.2.0"
 
 PathInput = str | os.PathLike[str]
 
@@ -294,6 +296,52 @@ def _normalize_paths(paths: PathInput | Sequence[PathInput], caller: str) -> lis
     if not file_args:
         raise PerishablesError(f"{caller} requires at least one path", exit_code=2)
     return file_args
+
+
+def attest(
+    bundle_path: PathInput,
+    *,
+    as_of: str,
+    dsse: bool = False,
+    no_exec: bool = False,
+    binary: PathInput | None = None,
+) -> tuple[dict[str, Any], ...]:
+    """Return the attestation documents for a bundle's computation verdicts.
+
+    Runs the audit with its JSON report written to a scratch file so
+    stdout carries only the statement lines, one JSON document per
+    computation that bound an artifact hash. With ``dsse=True`` each
+    document is a DSSE envelope instead of a bare in-toto Statement.
+    """
+    exe = find_binary(binary)
+    with tempfile.TemporaryDirectory() as scratch:
+        cmd = [
+            str(exe),
+            "audit",
+            os.fspath(bundle_path),
+            "--as-of",
+            as_of,
+            "--format",
+            "json",
+            "--output",
+            os.path.join(scratch, "report.json"),
+            "--attest-dsse" if dsse else "--attest",
+        ]
+        if no_exec:
+            cmd.append("--no-exec")
+        completed = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+    if completed.returncode not in (0, 1):
+        detail = completed.stderr.strip() or completed.stdout.strip() or "command failed"
+        raise PerishablesError(detail, exit_code=completed.returncode)
+    return tuple(
+        json.loads(line) for line in completed.stdout.splitlines() if line.strip()
+    )
 
 
 def _invoke_json(
@@ -706,7 +754,7 @@ _BASH_COMPLETIONS = """_perishables() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
   fi
 
-  local commands="audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
+  local commands="audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
   local ecosystems="dbt ossie snowflake databricks cube looker atscale"
   local formats="text json sarif github"
 
@@ -765,7 +813,7 @@ _BASH_COMPLETIONS = """_perishables() {
   case "${cmd}" in
     audit)
       if [[ "${cur}" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--as-of --format --output -o --no-exec --timing -h --help" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--as-of --format --output -o --no-exec --timing --attest --attest-dsse -h --help" -- "${cur}") )
       else
         COMPREPLY=( $(compgen -d -- "${cur}") )
       fi
@@ -798,7 +846,7 @@ _BASH_COMPLETIONS = """_perishables() {
         COMPREPLY=( $(compgen -f -- "${cur}") )
       fi
       ;;
-    grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale)
+    audit-osi|grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale)
       if [[ "${cur}" == -* ]]; then
         COMPREPLY=( $(compgen -W "--format --output -o -h --help" -- "${cur}") )
       else
@@ -806,7 +854,7 @@ _BASH_COMPLETIONS = """_perishables() {
       fi
       ;;
     help)
-      COMPREPLY=( $(compgen -W "audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
       ;;
   esac
   return 0
@@ -824,6 +872,7 @@ _perishables() {
   local -a commands
   commands=(
     'audit:Audit an Open Knowledge Format bundle at a pinned as-of date'
+    'audit-osi:Audit an Apache Ossie model against its own declarations (.json or .yaml)'
     'completions:Print a shell completion script'
     'corpus:Run the planted-defect reference corpus gate'
     'drift:Check SHA-256 source drift across an OKF bundle'
@@ -857,8 +906,17 @@ _perishables() {
             '(-o --output)'{-o,--output=}'[Write report to path outside bundle]:output file:_files' \
             '--no-exec[Skip Python execution of Attested Computations]' \
             '--timing[Include wall-clock elapsed_ms on executed computations]' \
+            '--attest[Print an in-toto Statement for each computation verdict]' \
+            '--attest-dsse[Print each Statement in a DSSE envelope]' \
             '(-h --help)'{-h,--help}'[Print help information]' \
             '1:bundle directory:_files -/'
+          ;;
+        audit-osi)
+          _arguments \
+            '--format=[Output format]:format:(text json)' \
+            '(-o --output)'{-o,--output=}'[Write report to path]:output file:_files' \
+            '(-h --help)'{-h,--help}'[Print help information]' \
+            '1:Ossie model file:_files'
           ;;
         corpus)
           _arguments \
@@ -922,12 +980,13 @@ _perishables "$@"
 """
 
 _FISH_COMPLETIONS = """# Fish shell completions for perishables
-# Supports --as-of, --format, --output, --no-exec, --timing, --ecosystem, --changed-at, --help, and --version.
+# Supports --as-of, --format, --output, --no-exec, --timing, --attest, --attest-dsse, --ecosystem, --changed-at, --help, and --version.
 
 complete -c perishables -n "__fish_use_subcommand" -s h -l help -d "Print help information (--help)"
 complete -c perishables -n "__fish_use_subcommand" -s V -l version -d "Print version information (--version)"
 
 complete -c perishables -f -n "__fish_use_subcommand" -a audit -d "Audit an Open Knowledge Format bundle at a pinned as-of date"
+complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi -d "Audit an Apache Ossie model against its own declarations (.json or .yaml)"
 complete -c perishables -f -n "__fish_use_subcommand" -a corpus -d "Run the planted-defect reference corpus gate"
 complete -c perishables -f -n "__fish_use_subcommand" -a completions -d "Print a shell completion script"
 complete -c perishables -f -n "__fish_use_subcommand" -a drift -d "Check SHA-256 source drift across an OKF bundle"
@@ -943,18 +1002,21 @@ complete -c perishables -f -n "__fish_use_subcommand" -a help -d "Print help for
 
 complete -c perishables -n "__fish_seen_subcommand_from audit" -r -l as-of -d "Pinned RFC 3339 timestamp or YYYY-MM-DD date (--as-of)"
 complete -c perishables -n "__fish_seen_subcommand_from audit" -l no-exec -d "Skip Python execution of Attested Computations (--no-exec)"
+complete -c perishables -n "__fish_seen_subcommand_from audit" -l attest -d "Print an in-toto Statement for each computation verdict (--attest)"
+complete -c perishables -n "__fish_seen_subcommand_from audit" -l attest-dsse -d "Print each Statement in a DSSE envelope (--attest-dsse)"
 complete -c perishables -n "__fish_seen_subcommand_from audit" -l timing -d "Include wall-clock elapsed_ms on executed computations (--timing)"
 
 complete -c perishables -n "__fish_seen_subcommand_from grade" -x -l ecosystem -a "dbt ossie snowflake databricks cube looker atscale" -d "Target semantic ecosystem (--ecosystem)"
 complete -c perishables -n "__fish_seen_subcommand_from grade grade-snowflake" -r -l changed-at -d "Definition last-changed date or epoch seconds (--changed-at)"
 
 complete -c perishables -n "__fish_seen_subcommand_from corpus" -x -l format -a "text json" -d "Output format (--format)"
+complete -c perishables -n "__fish_seen_subcommand_from audit-osi" -x -l format -a "text json" -d "Output format (--format)"
 complete -c perishables -n "__fish_seen_subcommand_from completions" -x -a "bash zsh fish powershell" -d "Target shell"
 complete -c perishables -n "__fish_seen_subcommand_from audit drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -x -l format -a "text json sarif github" -d "Output format (--format)"
 
-complete -c perishables -n "__fish_seen_subcommand_from audit corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -r -s o -l output -d "Write report to path (--output)"
-complete -c perishables -n "__fish_seen_subcommand_from audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
-complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
+complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -r -s o -l output -d "Write report to path (--output)"
+complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
+complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
 """
 
 _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName perishables -ScriptBlock {
@@ -962,6 +1024,7 @@ _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName per
 
     $commands = @(
         'audit',
+        'audit-osi',
         'completions',
         'corpus',
         'drift',
@@ -1011,7 +1074,7 @@ _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName per
     }
 
     if ($prev -eq '--format') {
-        $choices = if ($subcommand -eq 'corpus') { @('text', 'json') } else { $formats }
+        $choices = if ($subcommand -eq 'corpus' -or $subcommand -eq 'audit-osi') { @('text', 'json') } else { $formats }
         $choices | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
             [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
         }
@@ -1033,7 +1096,7 @@ _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName per
     }
 
     $flags = switch ($subcommand) {
-        'audit' { @('--as-of', '--format', '--output', '-o', '--no-exec', '--timing', '--help', '-h') }
+        'audit' { @('--as-of', '--format', '--output', '-o', '--no-exec', '--timing', '--attest', '--attest-dsse', '--help', '-h') }
         'completions' { @('--help', '-h') }
         'corpus' { @('--format', '--output', '-o', '--help', '-h') }
         'drift' { @('--format', '--output', '-o', '--help', '-h') }
