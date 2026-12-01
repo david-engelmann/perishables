@@ -1,0 +1,47 @@
+$ perishables audit-osi crates/perishables-semantic/tests/fixtures/osi-clean.yaml
+NOTE model clean_sales 2 of 2 datasets carry a description
+NOTE model clean_sales 5 of 5 fields carry a description
+NOTE model clean_sales 4 of 4 metrics carry a description
+NOTE model clean_sales 2 synonym claims across all bearers
+AUDIT-OSI datasets=2 fields=5 metrics=4 relationships=1 findings=0
+exit 0
+
+$ perishables audit-osi crates/perishables-semantic/tests/fixtures/osi-dangling-relationship.yaml
+FINDING DANGLING_RELATIONSHIP_ENDPOINT relationship orders_to_customers to_columns names field customer_key, which dataset customers does not declare
+NOTE model dangling_relationship 0 of 2 datasets carry a description
+NOTE model dangling_relationship 0 of 2 fields carry a description
+NOTE model dangling_relationship 0 of 0 metrics carry a description
+NOTE model dangling_relationship 0 synonym claims across all bearers
+AUDIT-OSI datasets=2 fields=2 metrics=0 relationships=1 findings=1
+exit 1
+
+$ perishables audit-osi crates/perishables-semantic/tests/fixtures/osi-namespace-collision.yaml
+FINDING SHARED_NAMESPACE_COLLISION dataset orders name total is declared more than once in the shared field and metric namespace (first as field total)
+NOTE model namespace_collision 0 of 1 datasets carry a description
+NOTE model namespace_collision 0 of 1 fields carry a description
+NOTE model namespace_collision 0 of 1 metrics carry a description
+NOTE model namespace_collision 0 synonym claims across all bearers
+AUDIT-OSI datasets=1 fields=1 metrics=1 relationships=0 findings=1
+exit 1
+
+$ perishables audit-osi crates/perishables-semantic/tests/fixtures/osi-dangling-key.yaml --format json
+{
+  "schema_version": "1",
+  "tool": "perishables",
+  "tool_version": "0.2.0",
+  "command": "audit-osi",
+  "ecosystem": "osi",
+  "result": "FAIL",
+  "counts": {"datasets": 1, "fields": 2, "metrics": 0, "relationships": 0},
+  "findings": [
+    {"code": "DANGLING_KEY_FIELD", "item": "dataset orders", "detail": "primary_key names field region_code, which the dataset does not declare"}
+  ],
+  "notes": [
+    {"item": "model dangling_key", "text": "0 of 1 datasets carry a description"},
+    {"item": "model dangling_key", "text": "0 of 2 fields carry a description"},
+    {"item": "model dangling_key", "text": "0 of 0 metrics carry a description"},
+    {"item": "model dangling_key", "text": "0 synonym claims across all bearers"}
+  ]
+}
+exit 1
+

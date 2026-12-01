@@ -11,17 +11,22 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | [ATTESTATION.md](ATTESTATION.md) | `Attested Computation` execution contract, `ast.parse` pre-screening, `0700` scratch isolation, `--no-exec` untrusted mode, and in-toto mapping. |
 | [CROSS-ECOSYSTEM.md](CROSS-ECOSYSTEM.md) | Normalized `Definition` graph and six finding rules across dbt, Apache Ossie, Snowflake, Databricks Genie, Cube, Looker, and AtScale. |
 | [LOOKML.md](LOOKML.md) | Native LookML lexer, block-tree parser, `${...}` reference extraction, `extends` inheritance, and model `include` glob scoping. |
-| [CLAIMS.md](CLAIMS.md) | 1-to-1 mapping from every public claim and all 18 `FindingCode` values to planted-defect fixtures in `corpus/` and test suites. |
+| [CLAIMS.md](CLAIMS.md) | 1-to-1 mapping from every public claim and every finding code to planted-defect fixtures in `corpus/` and test suites. |
 | [COMPARISON.md](COMPARISON.md) · [FAQ.md](FAQ.md) | Comparison against JSON Schema linters, `dbt parse`, `spectacles`, and data monitors, plus operational FAQs. |
+| [DESIGN-OSI.md](DESIGN-OSI.md) | Design record for Apache Ossie (OSI) support, the form it takes and why, from the primary source. The shipped check is `perishables audit-osi`. |
+| [DESIGN-COGX.md](DESIGN-COGX.md) | COGX archive origin headers graded against the verification tiers, and what an unverified provenance header is worth. |
+| [DESIGN-GRAPHITI.md](DESIGN-GRAPHITI.md) | Graphiti's bi-temporal invalidation compared with this auditor's supersession rules, traced over one shared episode set. |
+| [DESIGN-LEMMA-EVIDENCE.md](DESIGN-LEMMA-EVIDENCE.md) | Design note on accepting Lemma-signed bundles (Verifiable OKF extension) as an evidence class. No build yet. |
+| [DESIGN-TRIPLE-TERMS.md](DESIGN-TRIPLE-TERMS.md) | Design note on RDF 1.2 triple terms as the interchange form for claim-level provenance. No build yet. |
 
 ## Crate, Corpus, and Agent Guides
 
 | Document | Contents |
 | --- | --- |
-| [Root README](../README.md) | Decay timeline and semantic graph diagrams, CLI/Python/SARIF quickstart, and complete 18-code finding reference. |
+| [Root README](../README.md) | Decay timeline and semantic graph diagrams, CLI/Python/SARIF quickstart, and the finding reference. |
 | [perishables CLI README](../crates/perishables/README.md) | CLI flags, exit codes (`0`, `1`, `2`), output formats (`text`, `json`, `sarif`, `github`), and shell completions. |
 | [perishables-core README](../crates/perishables-core/README.md) · [perishables-semantic README](../crates/perishables-semantic/README.md) | Zero-dependency Rust library APIs for OKF auditing and semantic-layer grading. |
-| [corpus/README.md](../corpus/README.md) · [examples/README.md](../examples/README.md) · [AGENTS.md](../AGENTS.md) | Reference 19-bundle test corpus, runnable Python/shell CI gate examples, and agent integration guide. |
+| [corpus/README.md](../corpus/README.md) · [examples/README.md](../examples/README.md) · [AGENTS.md](../AGENTS.md) | Reference 19-bundle test corpus, runnable Python/shell examples, and agent integration guide. |
 
 ## Governance & Build Records
 
@@ -30,3 +35,5 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | [DECISIONS.md](../DECISIONS.md) · [SECURITY.md](../SECURITY.md) | Zero-dependency and explicit-clock decisions, subprocess sandbox boundaries, and vulnerability reporting. |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) · [CHANGELOG.md](../CHANGELOG.md) | Zero-external-crate `Cargo.lock` rule, local verification commands, and release history. |
 | [BUILD-ROUNDS.md](BUILD-ROUNDS.md) | Index of the maintainer build round records, rounds 7 through 24. |
+| [AUDIT-SURFACE-2026-11-28.md](AUDIT-SURFACE-2026-11-28.md) | Whole-surface audit of the README, book, guides, and diagrams against the code. |
+| [HARDENING-PARITY-2026-11-28.md](HARDENING-PARITY-2026-11-28.md) | CI hardening assessment: action pinning, published-artifact verification, and the Windows installer. |
