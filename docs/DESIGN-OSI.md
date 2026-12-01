@@ -126,7 +126,9 @@ existing Ossie grading reader:
 - The OSI ontology and mapping layer. A separate layer of the
   project (ontology/ in the OSI repository) with its own document
   kinds, flagged in the charge report as adjacent and unbuilt, not
-  folded into this slice.
+  folded into this slice. Scoped in docs/DESIGN-OSI-ONTOLOGY.md,
+  which records the checkable claim families and defers the build
+  on the layer's maturity evidence.
 
 ## Proof obligations
 
