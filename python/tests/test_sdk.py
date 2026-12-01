@@ -114,6 +114,10 @@ class PerishablesSdkTests(unittest.TestCase):
         self.assertEqual(clean.ecosystem, "osi")
         self.assertEqual(clean.findings, ())
         self.assertIsNotNone(clean.counts)
+        self.assertEqual(clean.counts.datasets, 2)
+        self.assertEqual(clean.counts.fields, 5)
+        self.assertEqual(clean.counts.metrics, 4)
+        self.assertEqual(clean.counts.relationships, 1)
         clean.raise_for_findings()
 
         dangling = perishables.audit_osi(SEMANTIC_FIXTURES / "osi-dangling-key.yaml")

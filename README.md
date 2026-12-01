@@ -210,8 +210,8 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | `DANGLING_KEY_FIELD` | A primary or unique key names a field the dataset does not declare. |
 | `DUPLICATE_KEY_FIELD` | A key names one field twice, compared case-insensitively. |
 | `DANGLING_RELATIONSHIP_ENDPOINT` | A relationship names an undeclared endpoint dataset, a column naming an undeclared field, or mismatched from/to column counts. |
-| `METRIC_SCOPE_VIOLATION` | A metric expression references what its scope forbids under the OSI Metric Scoping rules (another dataset's field from dataset scope, an unqualified field or metric name in model scope, a malformed `AGG` call, a `FILTER` clause, or a shadowed `source` reference). |
-| `SHARED_NAMESPACE_COLLISION` | A field and a dataset-scoped metric share a name in one dataset, or dataset names or model-scoped metric names repeat, compared case-insensitively. |
+| `METRIC_SCOPE_VIOLATION` | A metric expression references what its scope forbids under the OSI Metric Scoping rules (another dataset's field from dataset scope, an unqualified field or metric name in model scope, a malformed `AGG` call, a `FILTER` clause directly after an `AGG` call, or a shadowed `source` reference). |
+| `SHARED_NAMESPACE_COLLISION` | Two fields, two dataset-scoped metrics, or a field and a dataset-scoped metric share a name in one dataset, or dataset names or model-scoped metric names repeat, compared case-insensitively. |
 | `SYNONYM_CLAIM_CONFLICT` | An `ai_context` synonym names a different declared dataset, field, or metric, or two distinct bearers claim the same synonym. |
 
 ---

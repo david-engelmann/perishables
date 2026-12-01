@@ -43,6 +43,21 @@ OSI examples. Diagram text was scanned for code names.
    wrappers, with a test against the clean and dangling-key fixtures
    and the exports pin extended.
 
+## Checkpoint review repairs
+
+Two independent review axes read the slice before landing. The spec
+axis found the SHARED_NAMESPACE_COLLISION trigger wording incomplete
+in the README, the book, and docs/CLAIMS.md (same-kind duplicates
+within a dataset also emit the code) and the README's
+METRIC_SCOPE_VIOLATION wording unqualified on FILTER (the code flags
+it only directly after an AGG call). Both are corrected in all three
+documents, and the book's synonym wording now names datasets,
+fields, and metrics as the code's target map does. The standards
+axis found the book's report-types summary silent on OsiReport and
+the new SDK test asserting no concrete counts value; the summary
+names OsiReport now, the test pins all four counts of the clean
+fixture, and the AGENTS.md dataclass list names OsiReport as well.
+
 ## Notes
 
 - The OSI counts shape (datasets, fields, metrics, relationships)
