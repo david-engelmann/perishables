@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `audit` | `perishables audit <BUNDLE> --as-of <TIMESTAMP> [OPTIONS]` | Recompute trust tiers, check currency, supersession, freshness, provenance, SHA-256 drift, and `Attested Computation` results |
 | `drift` | `perishables drift <BUNDLE> [OPTIONS]` | Verify recorded `sources[].sha256` digests against on-disk bundle files |
-| `corpus` | `perishables corpus [CORPUS_DIR \| FIXTURES_DIR] [OPTIONS]` | Run all 20 reference fixtures against `LABEL.toml` expectations and verify zero directory mutation |
+| `corpus` | `perishables corpus [CORPUS_DIR \| FIXTURES_DIR] [OPTIONS]` | Run all 21 reference fixtures against `LABEL.toml` expectations and verify zero directory mutation |
 | `grade` | `perishables grade <FILE>... [--ecosystem <NAME>] [OPTIONS]` | Grade one or more semantic-layer files with automatic or explicit ecosystem selection |
 | `grade-dbt` | `perishables grade-dbt <MANIFEST.JSON> [OPTIONS]` | Grade dbt `manifest.json` or `semantic_manifest.json` |
 | `grade-ossie` | `perishables grade-ossie <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Grade Apache Ossie JSON or YAML semantic models |

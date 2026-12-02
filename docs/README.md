@@ -26,7 +26,7 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | [Root README](../README.md) | Decay timeline and semantic graph diagrams, CLI/Python/SARIF quickstart, and the finding reference. |
 | [perishables CLI README](../crates/perishables/README.md) | CLI flags, exit codes (`0`, `1`, `2`), output formats (`text`, `json`, `sarif`, `github`), and shell completions. |
 | [perishables-core README](../crates/perishables-core/README.md) · [perishables-semantic README](../crates/perishables-semantic/README.md) | Zero-dependency Rust library APIs for OKF auditing and semantic-layer grading. |
-| [corpus/README.md](../corpus/README.md) · [examples/README.md](../examples/README.md) · [AGENTS.md](../AGENTS.md) | Reference 20-bundle test corpus, runnable Python/shell examples, and agent integration guide. |
+| [corpus/README.md](../corpus/README.md) · [examples/README.md](../examples/README.md) · [AGENTS.md](../AGENTS.md) | Reference 21-bundle test corpus, runnable Python/shell examples, and agent integration guide. |
 
 ## Governance & Build Records
 

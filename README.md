@@ -24,7 +24,7 @@
 </div>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/perishables/main/docs/media/money-shot.gif" alt="perishables auditing lapsed verifications, sandboxed Python attestation mismatches, SHA-256 source drift, native LookML semantic errors, and all 20 reference corpus fixtures" width="880">
+  <img src="https://raw.githubusercontent.com/david-engelmann/perishables/main/docs/media/money-shot.gif" alt="perishables auditing lapsed verifications, sandboxed Python attestation mismatches, SHA-256 source drift, native LookML semantic errors, and all 21 reference corpus fixtures" width="880">
 </p>
 
 Verified documentation and BI metric definitions decay silently: a concept regenerated after its last human review keeps a stale `human-reviewed` label, a referenced CSV extract changes on disk, an attested Python figure stops matching its code block, or a LookML measure references a deleted field. Schema linters pass every one of those files because the YAML, JSON, or LookML syntax is still valid. `perishables` evaluates whether those claims hold at an explicit `--as-of` instant.
@@ -138,7 +138,7 @@ perishables grade-looker views/orders.view.lookml models/sales.model.lookml
 perishables grade-dbt target/manifest.json
 perishables grade model.yaml views/orders.view.lookml --format sarif --output semantic.sarif
 
-# Run the built-in 20-fixture self-verification gate
+# Run the built-in 21-fixture self-verification gate
 perishables corpus --format json
 ```
 

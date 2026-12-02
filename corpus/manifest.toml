@@ -5,12 +5,18 @@
 # release notes. Each fixture directory also carries its own
 # LABEL.toml with the same expectation in machine readable form.
 
-corpus_version = "0.2.1"
+corpus_version = "0.2.2"
 as_of = "2026-11-20"
 auditor_version_range = ">=0.1.0"
 
 [[fixture]]
 name = "t1-lapsed"
+taxonomy = "T1"
+expect = "fail"
+expected_finding = "LAPSED_VERIFICATION"
+
+[[fixture]]
+name = "t1-flow-generated"
 taxonomy = "T1"
 expect = "fail"
 expected_finding = "LAPSED_VERIFICATION"
