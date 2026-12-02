@@ -588,23 +588,28 @@ fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize
             i += 1;
         } else {
             // A plain scalar folds: following lines that sit deeper
-            // than the key and are neither blank nor comments are
-            // continuations of the scalar, joined with one space.
-            // Producer tools wrap long descriptions this way, and
-            // ending the map at the first continuation line would
-            // silently drop every key the scalar precedes.
+            // than the key are continuations of the scalar, joined
+            // with one space, or with a line feed where blank lines
+            // separate the parts. Producer tools wrap long
+            // descriptions this way, and ending the map at the first
+            // continuation line would silently drop every key the
+            // scalar precedes.
             let mut scalar = rest.to_string();
             let mut next = i + 1;
+            let mut pending_blank = false;
             while next < lines.len() {
                 let cont = lines[next];
-                if cont.trim().is_empty()
-                    || cont.trim_start().starts_with('#')
-                    || indent_of(cont) <= indent
-                {
+                if cont.trim().is_empty() {
+                    pending_blank = true;
+                    next += 1;
+                    continue;
+                }
+                if cont.trim_start().starts_with('#') || indent_of(cont) <= indent {
                     break;
                 }
-                scalar.push(' ');
+                scalar.push(if pending_blank { '\n' } else { ' ' });
                 scalar.push_str(cont.trim());
+                pending_blank = false;
                 next += 1;
             }
             entries.push((key, Value::Str(unquote(&scalar))));
@@ -632,6 +637,20 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].get("id").and_then(Value::as_str), Some("etl"));
         assert_eq!(items[1].get("id").and_then(Value::as_str), Some("bip-141"));
+    }
+
+    #[test]
+    fn wrapped_plain_scalar_across_a_blank_line_keeps_later_keys() {
+        let text = "---\ntype: metric\ndescription: First part of a long description\n\n  second part after a blank line\nstatus: stable\nsources:\n  - id: d-source\n    resource: https://example.com/d\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        assert_eq!(
+            fm.get("description").and_then(Value::as_str),
+            Some("First part of a long description\nsecond part after a blank line")
+        );
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+        let items = fm.get("sources").expect("sources").as_items();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].get("id").and_then(Value::as_str), Some("d-source"));
     }
 
     #[test]

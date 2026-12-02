@@ -1,8 +1,9 @@
 # Interop record: the producer's own sample bundles, 2026-12-01
 
-The OKF producer's repository (open-knowledge-format/open-
-knowledge-format at 527e81a) now carries four sample bundles under
-bundles/: acme_retail, crypto_bitcoin, ga4, and stackoverflow. The
+The OKF producer's repository (the open-knowledge-format org's
+open-knowledge-format repo at 527e81a) now carries four sample
+bundles under bundles/: acme_retail, crypto_bitcoin, ga4, and
+stackoverflow. The
 shipped 0.2.0 auditor ran over all four at a pinned as-of of
 2026-12-01 with --no-exec, because the bundles are third-party
 material and one of them carries computations.
@@ -34,9 +35,13 @@ where trust fields were lost.
 ## Repair
 
 The parser now folds plain scalars the way YAML specifies: lines
-deeper than the key, neither blank nor comments, continue the
-scalar and join with one space. Quoted and flow values keep the
-previous behavior. Two unit tests pin the fold and the survival of
+deeper than the key continue the scalar and join with one space,
+or with a line feed where blank lines separate the parts. Quoted
+and flow values keep the previous behavior. One adjacent
+limitation stands, unchanged by this repair and recorded here for
+a future charge: flow collections written across several lines
+still parse as opaque strings, because the reader's flow handling
+is single-line by design. Two unit tests pin the fold and the survival of
 sources and verified keys behind a wrapped description, and the
 corpus gains a must-pass fixture, clean-wrapped-description, in
 the producer's shape (wrapped description, indentless sources
