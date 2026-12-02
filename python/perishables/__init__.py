@@ -23,11 +23,14 @@ __all__ = [
     "FindingRecord",
     "GradeReport",
     "NoteRecord",
+    "OsiCounts",
+    "OsiReport",
     "PerishablesError",
     "SemanticCounts",
     "TierRecord",
     "attest",
     "audit",
+    "audit_osi",
     "audit_sarif",
     "completions",
     "corpus",
@@ -195,6 +198,45 @@ class GradeReport:
             codes = ", ".join(f.code for f in all_findings) or "unknown"
             raise PerishablesError(
                 f"perishables {self.command} failed ({len(all_findings)} findings: {codes})",
+                exit_code=self.exit_code,
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class OsiCounts:
+    """Entity counts for an audited OSI semantic model."""
+
+    datasets: int
+    fields: int
+    metrics: int
+    relationships: int
+
+
+@dataclass(frozen=True, slots=True)
+class OsiReport:
+    """Structured report produced by ``perishables audit-osi``."""
+
+    schema_version: str
+    tool_version: str
+    command: str
+    ecosystem: str | None
+    result: str
+    counts: OsiCounts | None
+    findings: tuple[FindingRecord, ...]
+    notes: tuple[NoteRecord, ...]
+    exit_code: int
+
+    @property
+    def passed(self) -> bool:
+        """True when zero OSI audit findings were emitted."""
+        return self.result == "PASS" and self.exit_code == 0
+
+    def raise_for_findings(self) -> None:
+        """Raise ``PerishablesError`` when the OSI audit convicted findings."""
+        if not self.passed:
+            codes = ", ".join(f.code for f in self.findings) or "unknown"
+            raise PerishablesError(
+                f"perishables audit-osi failed ({len(self.findings)} findings: {codes})",
                 exit_code=self.exit_code,
             )
 
@@ -691,6 +733,56 @@ def grade_atscale(
         binary=binary,
     )
     return _parse_grade_payload(data, code)
+
+
+def _parse_osi_payload(data: dict[str, Any], exit_code: int) -> OsiReport:
+    raw_counts = data.get("counts")
+    counts = (
+        OsiCounts(
+            datasets=int(raw_counts["datasets"]),
+            fields=int(raw_counts["fields"]),
+            metrics=int(raw_counts["metrics"]),
+            relationships=int(raw_counts["relationships"]),
+        )
+        if isinstance(raw_counts, dict)
+        else None
+    )
+    findings = tuple(
+        FindingRecord(
+            code=row["code"],
+            detail=row["detail"],
+            item=row.get("item"),
+        )
+        for row in data.get("findings", ())
+    )
+    notes = tuple(
+        NoteRecord(text=row["text"], item=row.get("item"))
+        for row in data.get("notes", ())
+    )
+    return OsiReport(
+        schema_version=data["schema_version"],
+        tool_version=data["tool_version"],
+        command=data["command"],
+        ecosystem=data.get("ecosystem"),
+        result=data["result"],
+        counts=counts,
+        findings=findings,
+        notes=notes,
+        exit_code=exit_code,
+    )
+
+
+def audit_osi(
+    model: PathInput,
+    *,
+    binary: PathInput | None = None,
+) -> OsiReport:
+    """Audit an OSI semantic model document (``.json`` or ``.yaml``) against its own declarations."""
+    data, code = _invoke_json(
+        ["audit-osi", os.fspath(model), "--format", "json"],
+        binary=binary,
+    )
+    return _parse_osi_payload(data, code)
 
 
 def grade_sarif(
