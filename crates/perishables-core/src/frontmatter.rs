@@ -579,9 +579,41 @@ fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize
             let (value, next) = parse_block(lines, i + 1, floor);
             entries.push((key, value));
             i = next;
-        } else {
+        } else if rest.starts_with('"')
+            || rest.starts_with('\'')
+            || rest.starts_with('{')
+            || rest.starts_with('[')
+        {
             entries.push((key, parse_inline(rest)));
             i += 1;
+        } else {
+            // A plain scalar folds: following lines that sit deeper
+            // than the key are continuations of the scalar, joined
+            // with one space, or with a line feed where blank lines
+            // separate the parts. Producer tools wrap long
+            // descriptions this way, and ending the map at the first
+            // continuation line would silently drop every key the
+            // scalar precedes.
+            let mut scalar = rest.to_string();
+            let mut next = i + 1;
+            let mut pending_blank = false;
+            while next < lines.len() {
+                let cont = lines[next];
+                if cont.trim().is_empty() {
+                    pending_blank = true;
+                    next += 1;
+                    continue;
+                }
+                if cont.trim_start().starts_with('#') || indent_of(cont) <= indent {
+                    break;
+                }
+                scalar.push(if pending_blank { '\n' } else { ' ' });
+                scalar.push_str(cont.trim());
+                pending_blank = false;
+                next += 1;
+            }
+            entries.push((key, Value::Str(unquote(&scalar))));
+            i = next;
         }
     }
     (Value::Map(entries), i)
@@ -590,6 +622,45 @@ fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wrapped_plain_scalar_folds_and_later_keys_survive() {
+        let text = "---\ntype: metric\ndescription: All blocks from the Bitcoin blockchain, including block headers,\n  transaction counts, sizes, and timestamps.\nsources:\n- resource: https://example.com/etl\n  id: etl\n- id: bip-141\n  resource: https://example.com/bip\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        assert_eq!(
+            fm.get("description").and_then(Value::as_str),
+            Some(
+                "All blocks from the Bitcoin blockchain, including block headers, transaction counts, sizes, and timestamps."
+            )
+        );
+        let items = fm.get("sources").expect("sources").as_items();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].get("id").and_then(Value::as_str), Some("etl"));
+        assert_eq!(items[1].get("id").and_then(Value::as_str), Some("bip-141"));
+    }
+
+    #[test]
+    fn wrapped_plain_scalar_across_a_blank_line_keeps_later_keys() {
+        let text = "---\ntype: metric\ndescription: First part of a long description\n\n  second part after a blank line\nstatus: stable\nsources:\n  - id: d-source\n    resource: https://example.com/d\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        assert_eq!(
+            fm.get("description").and_then(Value::as_str),
+            Some("First part of a long description\nsecond part after a blank line")
+        );
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+        let items = fm.get("sources").expect("sources").as_items();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].get("id").and_then(Value::as_str), Some("d-source"));
+    }
+
+    #[test]
+    fn wrapped_plain_scalar_before_verified_keeps_the_events() {
+        let text = "---\ntype: metric\ndescription: A long description that the producer wrapped across\n  two lines for readability.\nverified:\n  - by: \"human:a\"\n    at: \"2026-07-01\"\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        let items = fm.get("verified").expect("verified").as_items();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].get("by").and_then(Value::as_str), Some("human:a"));
+    }
 
     #[test]
     fn flow_and_block_forms() {

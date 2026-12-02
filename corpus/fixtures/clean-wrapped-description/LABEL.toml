@@ -1,0 +1,4 @@
+fixture = "clean-wrapped-description"
+taxonomy = "clean"
+expect = "pass"
+exercised_rule = "YAML plain scalar folding, a wrapped description must not end the frontmatter map, and sources written as an indentless list with either key order still declare their citation ids"

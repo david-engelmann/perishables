@@ -5,7 +5,7 @@
 # release notes. Each fixture directory also carries its own
 # LABEL.toml with the same expectation in machine readable form.
 
-corpus_version = "0.2.0"
+corpus_version = "0.2.1"
 as_of = "2026-11-20"
 auditor_version_range = ">=0.1.0"
 
@@ -117,5 +117,10 @@ expect = "pass"
 
 [[fixture]]
 name = "clean-no-trust-fields"
+taxonomy = "clean"
+expect = "pass"
+
+[[fixture]]
+name = "clean-wrapped-description"
 taxonomy = "clean"
 expect = "pass"

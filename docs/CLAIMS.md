@@ -8,7 +8,7 @@ Every load-bearing promise in `README.md` and `docs/` maps directly to a CI guar
 | --- | --- |
 | Zero external runtime or build crates in the dependency tree | `.github/workflows/ci.yml` (`Verify zero external dependencies in Cargo.lock` asserts `Cargo.lock` lists only `perishables`, `perishables-core`, and `perishables-semantic`). |
 | Zero ambient wall-clock or host filesystem `mtime` reads | `AuditClock` required explicitly on `recompute_tier`, `check_currency`, and `check_freshness`, plus sorted directory traversal in `crates/perishables-core/src/bundle.rs`. |
-| Zero mutation of audited bundle directories | `perishables corpus` computes recursive pre-audit and post-audit SHA-256 digests of every fixture directory and asserts `unchanged=true` across all 19 fixtures. |
+| Zero mutation of audited bundle directories | `perishables corpus` computes recursive pre-audit and post-audit SHA-256 digests of every fixture directory and asserts `unchanged=true` across all 20 fixtures. |
 | Untrusted bundles can be audited with zero subprocess spawns | `--no-exec` CLI flag tested in `crates/perishables/tests/cli.rs`, emitting `UNATTESTED_CLAIM` (`execution skipped (--no-exec)`) whenever an attested result is claimed. |
 | Deterministic byte-for-byte output across `text`, `json`, `sarif`, and `github` | Canonical finding and note sorting in `crates/perishables/src/render.rs`, verified in `crates/perishables/tests/cli.rs`. |
 
