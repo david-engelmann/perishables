@@ -425,6 +425,17 @@ fn looks_like_mapping_entry(text: &str) -> bool {
     }
 }
 
+/// Whether a quote character at this position opens a quoted
+/// scalar. A quote opens only where a scalar can start: at the
+/// start of the text or after a space, an opening bracket, a
+/// comma, or a colon. An apostrophe inside a plain scalar, as in
+/// the name o'brien, is literal text and opens nothing. Both flow
+/// scanners share this rule so depth counting and comma splitting
+/// always agree about what is quoted.
+fn quote_can_open(prev: Option<char>) -> bool {
+    matches!(prev, None | Some(' ' | '\t' | '{' | '[' | ',' | ':'))
+}
+
 /// Split a flow collection body on top-level commas, respecting
 /// quotes, backslash escapes, and nested brackets.
 fn split_flow(body: &str) -> Vec<String> {
@@ -432,6 +443,7 @@ fn split_flow(body: &str) -> Vec<String> {
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
     let mut escaped = false;
+    let mut prev: Option<char> = None;
     let mut current = String::new();
     for ch in body.chars() {
         match quote {
@@ -446,7 +458,7 @@ fn split_flow(body: &str) -> Vec<String> {
                 }
             }
             None => match ch {
-                '"' | '\'' => {
+                '"' | '\'' if quote_can_open(prev) => {
                     quote = Some(ch);
                     current.push(ch);
                 }
@@ -465,6 +477,7 @@ fn split_flow(body: &str) -> Vec<String> {
                 _ => current.push(ch),
             },
         }
+        prev = Some(ch);
     }
     if !current.trim().is_empty() {
         parts.push(current.trim().to_string());
@@ -472,54 +485,84 @@ fn split_flow(body: &str) -> Vec<String> {
     parts
 }
 
-/// The net bracket depth of a flow fragment, counting brackets
-/// outside quoted strings. A positive depth marks an unclosed flow
-/// collection that continues on following lines. An unterminated
-/// quote also reports positive, so a malformed fragment keeps
-/// consuming lines until the input ends and the caller falls back
-/// to the opaque-string reading.
-fn flow_depth(text: &str) -> i32 {
-    let mut depth = 0i32;
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for ch in text.chars() {
-        match quote {
-            Some(q) => {
-                if q == '"' && escaped {
-                    escaped = false;
-                } else if q == '"' && ch == '\\' {
-                    escaped = true;
-                } else if ch == q {
-                    quote = None;
-                }
-            }
-            None => match ch {
-                '"' | '\'' => quote = Some(ch),
-                '{' | '[' => depth += 1,
-                '}' | ']' => depth -= 1,
-                _ => {}
-            },
+/// An incremental bracket-depth scan over flow text, counting
+/// brackets outside quoted strings. The state carries across
+/// feeds, so a collection spanning many lines costs one pass over
+/// each line rather than a rescan of everything joined so far.
+/// An unterminated quote reports a positive depth, so a malformed
+/// fragment keeps consuming lines until the input ends and the
+/// caller falls back to the opaque-string reading.
+struct FlowScan {
+    depth: i32,
+    quote: Option<char>,
+    escaped: bool,
+    prev: Option<char>,
+}
+
+impl FlowScan {
+    fn new() -> Self {
+        FlowScan {
+            depth: 0,
+            quote: None,
+            escaped: false,
+            prev: None,
         }
     }
-    if quote.is_some() { depth.max(1) } else { depth }
+
+    fn feed(&mut self, text: &str) {
+        for ch in text.chars() {
+            match self.quote {
+                Some(q) => {
+                    if q == '"' && self.escaped {
+                        self.escaped = false;
+                    } else if q == '"' && ch == '\\' {
+                        self.escaped = true;
+                    } else if ch == q {
+                        self.quote = None;
+                    }
+                }
+                None => match ch {
+                    '"' | '\'' if quote_can_open(self.prev) => self.quote = Some(ch),
+                    '{' | '[' => self.depth += 1,
+                    '}' | ']' => self.depth -= 1,
+                    _ => {}
+                },
+            }
+            self.prev = Some(ch);
+        }
+    }
+
+    fn depth(&self) -> i32 {
+        if self.quote.is_some() {
+            self.depth.max(1)
+        } else {
+            self.depth
+        }
+    }
 }
 
 /// Join a flow collection that opens in `first` with following
 /// lines until its brackets balance, returning the joined text and
 /// how many of the `rest` lines were consumed. Lines join with one
-/// space, the fold YAML applies inside flow collections. When the
-/// collection never balances, the first line alone is returned
-/// with zero consumed, and the caller keeps the historical
-/// opaque-string reading of it.
+/// space, the fold YAML applies inside flow collections. The
+/// consumption commits only when the joined text ends at the
+/// closing bracket that balanced it, so a fragment whose balance
+/// arrives with trailing junk after the closer, or one that never
+/// balances, returns the first line alone with zero consumed, and
+/// the caller keeps the historical opaque-string reading of it.
 fn collect_flow(first: &str, rest: &[&str]) -> (String, usize) {
     let mut joined = first.trim().to_string();
+    let mut scan = FlowScan::new();
+    scan.feed(&joined);
     let mut consumed = 0;
-    while flow_depth(&joined) > 0 && consumed < rest.len() {
+    while scan.depth() > 0 && consumed < rest.len() {
+        scan.feed(" ");
+        scan.feed(rest[consumed].trim());
         joined.push(' ');
         joined.push_str(rest[consumed].trim());
         consumed += 1;
     }
-    if flow_depth(&joined) > 0 {
+    if scan.depth() > 0 || !joined.trim_end().ends_with(['}', ']']) {
         return (first.trim().to_string(), 0);
     }
     (joined, consumed)
@@ -588,10 +631,19 @@ fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize
                     break;
                 }
             }
+            let mut advance = j;
             if after.starts_with('{') || after.starts_with('[') {
-                let rest: Vec<&str> = synthetic[1..].iter().map(String::as_str).collect();
-                let (joined, _) = collect_flow(after, &rest);
+                // The item's gathered lines are the first supply. A
+                // flow continuation may also sit at or below the
+                // dash indent, where the gatherer stopped, so the
+                // remaining input is the rest of the supply: nothing
+                // else can intervene inside an unclosed collection.
+                let gathered = synthetic.len() - 1;
+                let mut supply: Vec<&str> = synthetic[1..].iter().map(String::as_str).collect();
+                supply.extend_from_slice(&lines[j..]);
+                let (joined, consumed) = collect_flow(after, &supply);
                 items.push(parse_inline(&joined));
+                advance = j + consumed.saturating_sub(gathered);
             } else if after.is_empty() || looks_like_mapping_entry(after) {
                 let refs: Vec<&str> = synthetic.iter().map(String::as_str).collect();
                 let (value, _) = parse_block(&refs, 0, content_col);
@@ -599,7 +651,7 @@ fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize
             } else {
                 items.push(Value::Str(unquote(after)));
             }
-            i = j;
+            i = advance;
         }
         return (Value::List(items), i);
     }
@@ -721,6 +773,45 @@ mod tests {
         assert_eq!(
             items[0].get("resource").and_then(Value::as_str),
             Some("https://example.com/etl")
+        );
+    }
+
+    #[test]
+    fn flow_map_with_an_apostrophe_in_a_plain_scalar_parses_whole() {
+        let text = "---\ntype: metric\ngenerated: { by: o'brien, at: \"2026-10-01\",\n  note: x }\nstatus: stable\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        let generated = fm.get("generated").expect("generated");
+        assert_eq!(generated.get("by").and_then(Value::as_str), Some("o'brien"));
+        assert_eq!(
+            generated.get("at").and_then(Value::as_str),
+            Some("2026-10-01")
+        );
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+    }
+
+    #[test]
+    fn flow_item_continuation_at_the_dash_indent_parses_whole() {
+        let text = "---\ntype: metric\nsources:\n- {id: etl,\nresource: https://example.com/etl}\nstatus: stable\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        let items = fm.get("sources").expect("sources").as_items();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].get("id").and_then(Value::as_str), Some("etl"));
+        assert_eq!(
+            items[0].get("resource").and_then(Value::as_str),
+            Some("https://example.com/etl")
+        );
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+    }
+
+    #[test]
+    fn spurious_balance_with_trailing_junk_keeps_the_following_keys() {
+        let text = "---\ntype: metric\ngenerated: { by: \"process:etl\",\nstatus: stable\nnote: closing } here\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        assert!(fm.get("generated").and_then(Value::as_str).is_some());
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+        assert_eq!(
+            fm.get("note").and_then(Value::as_str),
+            Some("closing } here")
         );
     }
 
