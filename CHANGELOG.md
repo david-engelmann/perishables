@@ -2,6 +2,19 @@
 
 All notable changes to `perishables` and its published planted-defect corpus are recorded in this file.
 
+## [0.2.1] - 2026-12-03
+
+### YAML frontmatter folding and flow collections (`perishables-core`, `corpus/`)
+
+- Taught the OKF YAML frontmatter parser plain-scalar line folding (space joins across continuation lines, line feeds across blank-line separations), eliminating false-positive `UNRESOLVED_CITATION` findings on producer bundles whose `description` spans multiple lines (`#41`, `corpus` `0.2.1`, `clean-wrapped-description`).
+- Taught the frontmatter reader to accumulate multi-line YAML flow collections (`{...}` and `[...]`) in both mapping-value and list-item positions with incremental linear-time bracket balancing before parsing, closing a false-pass class where wrapped flow `generated` blocks hid timestamps from currency checks (`#42`, `corpus` `0.2.2`, 21 fixtures with `t1-flow-generated`).
+
+### Documentation, examples, and CI gates (`README.md`, `docs/`, `examples/`, `.github/workflows/`)
+
+- Added a `Run it from a clone` walkthrough with real output, a `Scope and boundaries` table, a PowerShell `install.ps1` quickstart snippet, and related repository links to `README.md`, plus surface audit refinements across `README.md`, `book/`, `AGENTS.md`, and `docs/CLAIMS.md` (`#32`, `#35`).
+- Added `examples/osi_audit_walkthrough.sh` and its captured output `examples/osi_audit_walkthrough.out` exercising `perishables audit-osi` on every pull request alongside `shellcheck`, completed `docs/README.md`, refreshed the upstream OSI interop record at `a12b9e4`, and scoped the OSI ontology and mapping layer in `docs/DESIGN-OSI-ONTOLOGY.md` (`#34`, `#36`, `#37`).
+- Updated SHA-pinned GitHub Actions (`taiki-e/install-action` `v2.90.11`, `actions/setup-python` `v7.1.0`, `actions/attest-build-provenance` `v4.2.2`) and default `v0.2.1` pins across `action.yml`, `install.sh`, `install.ps1`, and verification workflows.
+
 ## [0.2.0] - 2026-11-30
 
 ### OSI audit surface (`perishables-semantic`, `perishables`)

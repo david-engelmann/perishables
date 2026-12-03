@@ -1,6 +1,6 @@
 # Runnable examples
 
-Every script in `examples/` runs offline against checked-in reference fixtures in `corpus/fixtures/` and `crates/perishables-semantic/tests/fixtures/`, and writes temporary artifacts exclusively inside `mktemp` / `tempfile` directories. `audit_and_semantic_gate.py` and `ci_gate_walkthrough.sh` are executed on every pull request in `.github/workflows/ci.yml`. `osi_audit_walkthrough.sh` writes nothing and ships with its captured output.
+Every script in `examples/` runs offline against checked-in reference fixtures in `corpus/fixtures/` and `crates/perishables-semantic/tests/fixtures/`, and writes temporary artifacts exclusively inside `mktemp` / `tempfile` directories. All three scripts (`audit_and_semantic_gate.py`, `ci_gate_walkthrough.sh`, and `osi_audit_walkthrough.sh`) are executed on every pull request in `.github/workflows/ci.yml`. `osi_audit_walkthrough.sh` writes nothing and ships with its captured output.
 
 ## Prerequisites
 
