@@ -18,6 +18,7 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | [DESIGN-GRAPHITI.md](DESIGN-GRAPHITI.md) | Graphiti's bi-temporal invalidation compared with this auditor's supersession rules, traced over one shared episode set. |
 | [DESIGN-LEMMA-EVIDENCE.md](DESIGN-LEMMA-EVIDENCE.md) | Design note on accepting Lemma-signed bundles (Verifiable OKF extension) as an evidence class. No build yet. |
 | [DESIGN-TRIPLE-TERMS.md](DESIGN-TRIPLE-TERMS.md) | Design note on RDF 1.2 triple terms as the interchange form for claim-level provenance. No build yet. |
+| [DESIGN-OSI-ONTOLOGY.md](DESIGN-OSI-ONTOLOGY.md) | Design note scoping the OSI ontology and mapping layer beside `audit-osi`. Build deferred. |
 
 ## Crate, Corpus, and Agent Guides
 
@@ -37,3 +38,6 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | [BUILD-ROUNDS.md](BUILD-ROUNDS.md) | Index of the maintainer build round records, rounds 7 through 24. |
 | [AUDIT-SURFACE-2026-11-28.md](AUDIT-SURFACE-2026-11-28.md) | Whole-surface audit of the README, book, guides, and diagrams against the code. |
 | [HARDENING-PARITY-2026-11-28.md](HARDENING-PARITY-2026-11-28.md) | CI hardening assessment: action pinning, published-artifact verification, and the Windows installer. |
+| [AUDIT-SURFACE-2026-12-01.md](AUDIT-SURFACE-2026-12-01.md) | Whole-surface audit repeated against the shipped 0.2.0 surface, with the same method as the 2026-11-28 audit. |
+| [INTEROP-PRODUCER-BUNDLES-2026-12-01.md](INTEROP-PRODUCER-BUNDLES-2026-12-01.md) | Interop record: the shipped 0.2.0 auditor run over the OKF producer's four sample bundles. |
+| [FLOW-COLLECTIONS-2026-12-02.md](FLOW-COLLECTIONS-2026-12-02.md) | Repair record: frontmatter flow collections written across several lines are now parsed, so the trust fields inside them are checked. |
