@@ -68,6 +68,9 @@ RESULT FAIL findings=1
 ## Related repos
 
 - [anchorwatch](https://github.com/david-engelmann/anchorwatch), an upkeep engine for OKF v0.3 bundles whose core consumes the perishables core library through its auditor contract.
+- [verirun](https://github.com/david-engelmann/verirun), a hermetic task-DAG runner, crash-safe SHA-256 content-addressed store, and RFC 8785 Merkle manifest verifier.
+- [chronicle-lob](https://github.com/david-engelmann/chronicle-lob), a zero-allocation deterministic limit order book with a CRC32C write-ahead log and bounded-memory crash recovery.
+- [simraft-kv](https://github.com/david-engelmann/simraft-kv), a sans-I/O Raft consensus engine, single-seed chaos simulator, and durable TCP key-value store.
 
 ---
 
@@ -113,6 +116,9 @@ pip install perishables
 
 # Prebuilt Linux / macOS tarball verified against SHA256SUMS
 curl -fsSL https://raw.githubusercontent.com/david-engelmann/perishables/main/install.sh | sh
+
+# Prebuilt Windows archive in PowerShell, verified against SHA256SUMS
+irm https://raw.githubusercontent.com/david-engelmann/perishables/main/install.ps1 | iex
 
 # Build from source via crates.io (0 external crates to download)
 cargo install perishables
@@ -161,7 +167,7 @@ sarif_doc = perishables.grade_sarif(["orders.view.lookml"], ecosystem="looker")
 ```
 
 ```yaml
-- uses: david-engelmann/perishables@v0.2.0
+- uses: david-engelmann/perishables@v0.2.1
   with:
     command: grade-looker
     path: "views/orders.view.lookml models/sales.model.lookml"

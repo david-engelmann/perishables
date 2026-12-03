@@ -32,6 +32,7 @@ examples:
 	cargo build --locked -p perishables --bin perishables
 	python3 examples/audit_and_semantic_gate.py
 	sh examples/ci_gate_walkthrough.sh
+	sh examples/osi_audit_walkthrough.sh
 
 book:
 	bash book/sync-docs.sh
