@@ -12,7 +12,7 @@ Point-in-time reproducibility is a core design invariant. If `perishables` calle
 
 ### Does `perishables` ever modify files inside a bundle or semantic project?
 
-No. Loading and auditing are strictly read-only, and `perishables audit` / `perishables drift` reject `--output` paths located inside the target bundle directory. Every run of `perishables corpus` computes recursive SHA-256 directory digests before and after auditing all 20 reference fixtures to prove zero file creation or mutation.
+No. Loading and auditing are strictly read-only, and `perishables audit` / `perishables drift` reject `--output` paths located inside the target bundle directory. Every run of `perishables corpus` computes recursive SHA-256 directory digests before and after auditing all 21 reference fixtures to prove zero file creation or mutation.
 
 ## OKF bundle auditing
 

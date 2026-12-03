@@ -38,10 +38,11 @@ The parser now folds plain scalars the way YAML specifies: lines
 deeper than the key continue the scalar and join with one space,
 or with a line feed where blank lines separate the parts. Quoted
 and flow values keep the previous behavior. One adjacent
-limitation stands, unchanged by this repair and recorded here for
-a future charge: flow collections written across several lines
+limitation stood at the time of this repair and is recorded here
+as it was then: flow collections written across several lines
 still parse as opaque strings, because the reader's flow handling
-is single-line by design. Two unit tests pin the fold and the survival of
+is single-line by design. That limitation is closed by the
+follow-on slice recorded in docs/FLOW-COLLECTIONS-2026-12-02.md. Two unit tests pin the fold and the survival of
 sources and verified keys behind a wrapped description, and the
 corpus gains a must-pass fixture, clean-wrapped-description, in
 the producer's shape (wrapped description, indentless sources
