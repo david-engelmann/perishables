@@ -2,6 +2,16 @@
 
 All notable changes to `perishables` and its published planted-defect corpus are recorded in this file.
 
+## [0.2.2] - 2026-12-08
+
+### Added
+
+- Added `docs/DESIGN-NOTES.md` covering the point-in-time trust problem, zero-dependency architecture, and measured verification outputs across the 21-fixture OKF corpus, LookML project grading, and Apache Ossie (`audit-osi`) checks, and published it in the mdBook handbook and documentation index.
+
+### Changed
+
+- Updated SHA-pinned `taiki-e/install-action` to `v2.90.14` and bumped default `v0.2.2` version pins across `action.yml`, `install.sh`, `install.ps1`, and published-artifact verification workflows.
+
 ## [0.2.1] - 2026-12-03
 
 ### YAML frontmatter folding and flow collections (`perishables-core`, `corpus/`)
