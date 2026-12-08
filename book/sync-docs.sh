@@ -15,6 +15,7 @@ rm -rf "${src_docs}"
 mkdir -p "${src_docs}/media"
 
 curated_pages=(
+  "DESIGN-NOTES"
   "ARCHITECTURE"
   "DESIGN"
   "ATTESTATION"
@@ -42,6 +43,7 @@ src_docs = pathlib.Path(sys.argv[1])
 gh_blob = "https://github.com/david-engelmann/perishables/blob/main"
 gh_tree = "https://github.com/david-engelmann/perishables/tree/main"
 curated = {
+    "DESIGN-NOTES.md",
     "ARCHITECTURE.md",
     "DESIGN.md",
     "ATTESTATION.md",

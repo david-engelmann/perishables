@@ -1,6 +1,6 @@
 # Hardening parity assessment, 2026-11-28
 
-Comparison of perishables against the hardening that landed on verirun (action pinning, verify-published coverage, Windows installer), charged at the Antigravity handover. Each item is adopted, adopted in part, or declined with its reason. A note on method first: the first census taken for this assessment read a stale tree state and reported perishables as entirely tag-pinned with a Windows installer present. Both were wrong. The census was re-derived from the clean tree at 16dd189b before any conclusion was drawn; everything below is from that re-derivation.
+Comparison of perishables against the hardening that landed on verirun (action pinning, verify-published coverage, Windows installer) during the pre-release hardening review. Each item is adopted, adopted in part, or declined with its reason. A note on method first: the first census taken for this assessment read a stale tree state and reported perishables as entirely tag-pinned with a Windows installer present. Both were wrong. The census was re-derived from the clean tree at 16dd189b before any conclusion was drawn; everything below is from that re-derivation.
 
 ## State found on perishables at 16dd189b
 

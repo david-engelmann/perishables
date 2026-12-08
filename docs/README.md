@@ -6,6 +6,7 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 
 | Document | Contents |
 | --- | --- |
+| [DESIGN-NOTES.md](DESIGN-NOTES.md) | Short briefing on the problem, why it matters now, the zero-dependency mechanism, and measured corpus, LookML, and OSI results. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Three-crate zero-external-dependency design, in-tree parsers, FIPS 180-4 SHA-256, Howard Hinnant civil-day calendar math, Python AST sandbox, and determinism rules. |
 | [DESIGN.md](DESIGN.md) | Open Knowledge Format v0.3 trust model, `recompute_tier`, verification currency, `stale_after` freshness, supersession chains, and provenance rules. |
 | [ATTESTATION.md](ATTESTATION.md) | `Attested Computation` execution contract, `ast.parse` pre-screening, `0700` scratch isolation, `--no-exec` untrusted mode, and in-toto mapping. |
