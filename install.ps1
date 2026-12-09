@@ -13,7 +13,7 @@ checksum verification, fail closed, staged replace.
 
 .PARAMETER Version
 Release tag to install, as vX.Y.Z or X.Y.Z. Defaults to the latest
-release when omitted, falling back to v0.2.2 when the latest release
+release when omitted, falling back to v0.3.0 when the latest release
 cannot be resolved.
 
 .PARAMETER InstallDir
@@ -29,7 +29,7 @@ Target triple. Defaults to x86_64-pc-windows-msvc, the only target
 published as a zip archive.
 
 .EXAMPLE
-./install.ps1 -Version v0.2.2 -InstallDir "$HOME/.local/bin"
+./install.ps1 -Version v0.3.0 -InstallDir "$HOME/.local/bin"
 
 .NOTES
 Environment fallbacks: PERISHABLES_VERSION, INSTALL_DIR,
@@ -47,7 +47,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$DefaultVersion = 'v0.2.2'
+$DefaultVersion = 'v0.3.0'
 $DefaultBaseUrl = 'https://github.com/david-engelmann/perishables/releases'
 $DefaultTarget = 'x86_64-pc-windows-msvc'
 

@@ -28,6 +28,9 @@ const EXPECTED_SUBCOMMANDS: &[&str] = &[
     "completions",
     "corpus",
     "drift",
+    "init",
+    "refresh-hashes",
+    "mcp",
     "grade",
     "grade-dbt",
     "grade-ossie",
@@ -46,6 +49,7 @@ const EXPECTED_FLAGS: &[&str] = &[
     "--timing",
     "--ecosystem",
     "--changed-at",
+    "--check",
     "--help",
     "--version",
 ];

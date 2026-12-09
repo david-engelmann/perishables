@@ -1,6 +1,6 @@
 //! Deterministic, zero-dependency shell completion scripts for the `perishables` CLI.
 //!
-//! Covers every `perishables` subcommand (`audit`, `audit-osi`, `corpus`, `completions`, `drift`, `grade`,
+//! Covers every `perishables` subcommand (`audit`, `audit-osi`, `corpus`, `completions`, `drift`, `init`, `refresh-hashes`, `mcp`, `grade`,
 //! `grade-dbt`, `grade-ossie`, `grade-snowflake`, `grade-databricks`,
 //! `grade-cube`, `grade-looker`, and `grade-atscale`) and flag across Bash,
 //! Zsh, Fish, and PowerShell without external crates.
@@ -115,7 +115,7 @@ const BASH_COMPLETIONS: &str = r#"_perishables() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
   fi
 
-  local commands="audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
+  local commands="audit audit-osi completions corpus drift init refresh-hashes mcp grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
   local ecosystems="dbt ossie snowflake databricks cube looker atscale"
   local formats="text json sarif github"
 
@@ -166,7 +166,7 @@ const BASH_COMPLETIONS: &str = r#"_perishables() {
       COMPREPLY=( $(compgen -f -- "${cur}") )
       return 0
       ;;
-    --as-of|--changed-at)
+    --as-of|--changed-at|--name)
       return 0
       ;;
   esac
@@ -184,6 +184,25 @@ const BASH_COMPLETIONS: &str = r#"_perishables() {
         COMPREPLY=( $(compgen -W "--format --output -o -h --help" -- "${cur}") )
       else
         COMPREPLY=( $(compgen -d -- "${cur}") )
+      fi
+      ;;
+    init)
+      if [[ "${cur}" == -* ]]; then
+        COMPREPLY=( $(compgen -W "--as-of --name -h --help" -- "${cur}") )
+      else
+        COMPREPLY=( $(compgen -d -- "${cur}") )
+      fi
+      ;;
+    refresh-hashes)
+      if [[ "${cur}" == -* ]]; then
+        COMPREPLY=( $(compgen -W "--check -h --help" -- "${cur}") )
+      else
+        COMPREPLY=( $(compgen -d -- "${cur}") )
+      fi
+      ;;
+    mcp)
+      if [[ "${cur}" == -* ]]; then
+        COMPREPLY=( $(compgen -W "-h --help" -- "${cur}") )
       fi
       ;;
     completions)
@@ -215,7 +234,7 @@ const BASH_COMPLETIONS: &str = r#"_perishables() {
       fi
       ;;
     help)
-      COMPREPLY=( $(compgen -W "audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "audit audit-osi completions corpus drift init refresh-hashes mcp grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
       ;;
   esac
   return 0
@@ -237,6 +256,9 @@ _perishables() {
     'completions:Print a shell completion script'
     'corpus:Run the planted-defect reference corpus gate'
     'drift:Check SHA-256 source drift across an OKF bundle'
+    'init:Scaffold a verified OKF v0.3 bundle with pinned --as-of timestamp'
+    'refresh-hashes:Verify or update source SHA-256 hashes across a bundle'
+    'mcp:Run a zero-dependency JSON-RPC 2.0 MCP stdio server'
     'grade:Grade semantic-layer definitions with --ecosystem or auto-detection'
     'grade-dbt:Grade a dbt semantic manifest (manifest.json or semantic_manifest.json)'
     'grade-ossie:Grade an Apache Ossie model (.json or .yaml)'
@@ -298,6 +320,23 @@ _perishables() {
             '(-h --help)'{-h,--help}'[Print help information]' \
             '1:bundle directory:_files -/'
           ;;
+        init)
+          _arguments \
+            '--as-of=[Pinned RFC 3339 timestamp or YYYY-MM-DD date]:timestamp:' \
+            '--name=[Optional bundle title]:title:' \
+            '(-h --help)'{-h,--help}'[Print help information]' \
+            '1:bundle directory:_files -/'
+          ;;
+        refresh-hashes)
+          _arguments \
+            '--check[Verify hashes without modifying files]' \
+            '(-h --help)'{-h,--help}'[Print help information]' \
+            '1:bundle directory:_files -/'
+          ;;
+        mcp)
+          _arguments \
+            '(-h --help)'{-h,--help}'[Print help information]'
+          ;;
         grade)
           _arguments \
             '--ecosystem=[Semantic ecosystem]:ecosystem:(dbt ossie snowflake databricks cube looker atscale)' \
@@ -341,7 +380,7 @@ _perishables "$@"
 "#;
 
 const FISH_COMPLETIONS: &str = r#"# Fish shell completions for perishables
-# Supports --as-of, --format, --output, --no-exec, --timing, --attest, --attest-dsse, --ecosystem, --changed-at, --help, and --version.
+# Supports --as-of, --name, --check, --format, --output, --no-exec, --timing, --attest, --attest-dsse, --ecosystem, --changed-at, --help, and --version.
 
 complete -c perishables -n "__fish_use_subcommand" -s h -l help -d "Print help information (--help)"
 complete -c perishables -n "__fish_use_subcommand" -s V -l version -d "Print version information (--version)"
@@ -351,6 +390,9 @@ complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi -d "Audit an 
 complete -c perishables -f -n "__fish_use_subcommand" -a corpus -d "Run the planted-defect reference corpus gate"
 complete -c perishables -f -n "__fish_use_subcommand" -a completions -d "Print a shell completion script"
 complete -c perishables -f -n "__fish_use_subcommand" -a drift -d "Check SHA-256 source drift across an OKF bundle"
+complete -c perishables -f -n "__fish_use_subcommand" -a init -d "Scaffold a verified OKF v0.3 bundle"
+complete -c perishables -f -n "__fish_use_subcommand" -a refresh-hashes -d "Verify or update source SHA-256 hashes across a bundle"
+complete -c perishables -f -n "__fish_use_subcommand" -a mcp -d "Run zero-dependency JSON-RPC 2.0 MCP stdio server"
 complete -c perishables -f -n "__fish_use_subcommand" -a grade -d "Grade semantic-layer definitions with --ecosystem or auto-detection"
 complete -c perishables -f -n "__fish_use_subcommand" -a grade-dbt -d "Grade a dbt semantic manifest"
 complete -c perishables -f -n "__fish_use_subcommand" -a grade-ossie -d "Grade an Apache Ossie model (.json or .yaml)"
@@ -376,8 +418,11 @@ complete -c perishables -n "__fish_seen_subcommand_from completions" -x -a "bash
 complete -c perishables -n "__fish_seen_subcommand_from audit drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -x -l format -a "text json sarif github" -d "Output format (--format)"
 
 complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -r -s o -l output -d "Write report to path (--output)"
-complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
-complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit audit-osi completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
+complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi corpus drift init refresh-hashes mcp grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
+complete -c perishables -f -n "__fish_seen_subcommand_from init" -r -l as-of -d "Pinned RFC 3339 timestamp or YYYY-MM-DD date (--as-of)"
+complete -c perishables -f -n "__fish_seen_subcommand_from init" -r -l name -d "Optional bundle title (--name)"
+complete -c perishables -f -n "__fish_seen_subcommand_from refresh-hashes" -l check -d "Verify hashes without modifying files (--check)"
+complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit audit-osi completions corpus drift init refresh-hashes mcp grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
 "#;
 
 const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -CommandName perishables -ScriptBlock {
@@ -389,6 +434,9 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
         'completions',
         'corpus',
         'drift',
+        'init',
+        'refresh-hashes',
+        'mcp',
         'grade',
         'grade-dbt',
         'grade-ossie',
@@ -461,6 +509,9 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
         'completions' { @('--help', '-h') }
         'corpus' { @('--format', '--output', '-o', '--help', '-h') }
         'drift' { @('--format', '--output', '-o', '--help', '-h') }
+        'init' { @('--as-of', '--name', '--help', '-h') }
+        'refresh-hashes' { @('--check', '--help', '-h') }
+        'mcp' { @('--help', '-h') }
         'grade' { @('--ecosystem', '--changed-at', '--format', '--output', '-o', '--help', '-h') }
         'grade-snowflake' { @('--changed-at', '--format', '--output', '-o', '--help', '-h') }
         'help' { $commands | Where-Object { $_ -ne 'help' } }

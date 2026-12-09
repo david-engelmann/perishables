@@ -47,7 +47,7 @@ use perishables_core::AuditClock;
 pub use atscale::read_atscale_definition;
 pub use cube::{read_cube_definition, read_cube_js, read_cube_yaml};
 pub use databricks::read_databricks_definition;
-pub use json::Json;
+pub use json::{Json, parse as parse_json};
 pub use looker::read_looker_definition;
 pub use lookml::{Item, Value, parse_tree, read_lookml_definition, read_lookml_project};
 pub use osi::{

@@ -1,0 +1,23 @@
+[package]
+name = "perishables-playground"
+version = "0.3.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+perishables-core = { path = "../crates/perishables-core" }
+perishables-semantic = { path = "../crates/perishables-semantic" }
+wasm-bindgen = "0.2"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
+[workspace]
+members = ["."]
+
+[lints.clippy]
+all = "deny"
+pedantic = "deny"

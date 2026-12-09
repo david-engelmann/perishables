@@ -6,10 +6,12 @@ use std::process::ExitCode;
 use std::str::FromStr;
 
 use perishables::attest::{envelope_json, statement_json};
+use perishables::bundle_ops::{init_bundle, refresh_hashes};
 use perishables::completions::{Shell, write_completions};
 use perishables::execute::{
     ComputationReport, ExecConfig, findings_from_reports, run_computations,
 };
+use perishables::mcp::run_mcp_stdio;
 use perishables::render::{
     CorpusFixtureSummary, GradeBatchEntry, OutputFormat, render_audit, render_corpus, render_drift,
     render_grade, render_grade_batch, render_osi_audit,
@@ -31,6 +33,9 @@ COMMANDS:
   corpus            Run the planted-defect reference corpus gate
   completions       Print a shell completion script for bash, zsh, fish, or powershell
   drift             Check SHA-256 source drift across an OKF bundle
+  init              Scaffold a verified OKF v0.3 bundle with pinned --as-of timestamp
+  refresh-hashes    Verify or update source SHA-256 hashes in OKF concept frontmatter
+  mcp               Run a zero-dependency JSON-RPC 2.0 MCP stdio server
   grade             Grade semantic-layer definitions with --ecosystem or auto-detection
   grade-dbt         Grade a dbt semantic manifest (manifest.json or semantic_manifest.json)
   grade-ossie       Grade an Apache Ossie model (.json or .yaml)
@@ -194,6 +199,39 @@ USAGE:
   perishables grade-atscale <MODEL.JSON> [--format text|json|sarif|github] [--output <PATH>]
 ",
         ),
+        "init" => Some(
+            "\
+perishables init - Scaffold a clean OKF v0.3 bundle with pinned verification date
+
+USAGE:
+  perishables init <DIR> --as-of <YYYY-MM-DD> [--name <TITLE>]
+
+OPTIONS:
+      --as-of <TIMESTAMP>           Pinned RFC 3339 timestamp or YYYY-MM-DD date (required)
+      --name <TITLE>                Optional bundle title
+  -h, --help                        Print help information
+",
+        ),
+        "refresh-hashes" => Some(
+            "\
+perishables refresh-hashes - Verify or update source SHA-256 hashes across a bundle
+
+USAGE:
+  perishables refresh-hashes <BUNDLE> [--check]
+
+OPTIONS:
+      --check                       Verify hashes without modifying files (exit 1 on mismatch)
+  -h, --help                        Print help information
+",
+        ),
+        "mcp" => Some(
+            "\
+perishables mcp - Run zero-dependency JSON-RPC 2.0 MCP server on stdin/stdout
+
+USAGE:
+  perishables mcp
+",
+        ),
         _ => None,
     }
 }
@@ -228,6 +266,9 @@ fn main() -> ExitCode {
         Some("corpus") => corpus(&args[1..]),
         Some("completions") => completions_cmd(&args[1..]),
         Some("drift") => drift(&args[1..]),
+        Some("init") => init_cmd(&args[1..]),
+        Some("refresh-hashes") => refresh_hashes_cmd(&args[1..]),
+        Some("mcp") => mcp_cmd(&args[1..]),
         Some("grade") => grade_unified(&args[1..]),
         Some("grade-dbt") => grade_ecosystem(&args[1..], "dbt", "GRADE-DBT"),
         Some("grade-ossie") => grade_ecosystem(&args[1..], "ossie", "GRADE-OSSIE"),
@@ -649,6 +690,150 @@ fn drift(args: &[String]) -> ExitCode {
     } else {
         ExitCode::from(1)
     }
+}
+
+fn init_cmd(args: &[String]) -> ExitCode {
+    if has_help_flag(args) {
+        print!("{}", subcommand_help("init").unwrap_or(ROOT_HELP));
+        return ExitCode::SUCCESS;
+    }
+    let mut as_of: Option<String> = None;
+    let mut title: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut end_of_flags = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if !end_of_flags && arg == "--" {
+            end_of_flags = true;
+            i += 1;
+            continue;
+        }
+        if !end_of_flags && arg.starts_with('-') && arg != "-" {
+            let (flag, inline) = split_flag(arg);
+            match flag {
+                "--as-of" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => as_of = Some(v),
+                    Err(c) => return c,
+                },
+                "--name" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => title = Some(v),
+                    Err(c) => return c,
+                },
+                _ => {
+                    eprintln!("unknown flag {flag}");
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            positionals.push(arg.clone());
+        }
+        i += 1;
+    }
+    if positionals.len() != 1 {
+        eprintln!("init requires a single <DIR> path");
+        return ExitCode::from(2);
+    }
+    let Some(as_of_val) = as_of else {
+        eprintln!("init requires --as-of <YYYY-MM-DD>");
+        return ExitCode::from(2);
+    };
+    match init_bundle(Path::new(&positionals[0]), &as_of_val, title.as_deref()) {
+        Ok(report) => {
+            println!(
+                "INIT {} as-of={} sha256={}",
+                report.root.display(),
+                report.as_of,
+                report.source_sha256
+            );
+            ExitCode::SUCCESS
+        }
+        Err(msg) => {
+            eprintln!("{msg}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn refresh_hashes_cmd(args: &[String]) -> ExitCode {
+    if has_help_flag(args) {
+        print!("{}", subcommand_help("refresh-hashes").unwrap_or(ROOT_HELP));
+        return ExitCode::SUCCESS;
+    }
+    let mut check_only = false;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut end_of_flags = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if !end_of_flags && arg == "--" {
+            end_of_flags = true;
+            i += 1;
+            continue;
+        }
+        if !end_of_flags && arg.starts_with('-') && arg != "-" {
+            let (flag, inline) = split_flag(arg);
+            match flag {
+                "--check" => {
+                    if inline.is_some() {
+                        eprintln!("--check takes no value");
+                        return ExitCode::from(2);
+                    }
+                    check_only = true;
+                }
+                _ => {
+                    eprintln!("unknown flag {flag}");
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            positionals.push(arg.clone());
+        }
+        i += 1;
+    }
+    if positionals.len() != 1 {
+        eprintln!("refresh-hashes requires a single <BUNDLE> directory");
+        return ExitCode::from(2);
+    }
+    match refresh_hashes(Path::new(&positionals[0]), check_only) {
+        Ok(report) => {
+            println!(
+                "REFRESH-HASHES checked={} changed={}",
+                report.checked_sources,
+                report.updates.len()
+            );
+            for item in &report.updates {
+                println!(
+                    "  {} {}: {} -> {}",
+                    item.concept_file,
+                    item.resource,
+                    item.previous_sha256.as_deref().unwrap_or("<missing>"),
+                    item.computed_sha256
+                );
+            }
+            if check_only && !report.updates.is_empty() {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+        Err(msg) => {
+            eprintln!("{msg}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn mcp_cmd(args: &[String]) -> ExitCode {
+    if has_help_flag(args) {
+        print!("{}", subcommand_help("mcp").unwrap_or(ROOT_HELP));
+        return ExitCode::SUCCESS;
+    }
+    if !args.is_empty() {
+        eprintln!("mcp takes no arguments");
+        return ExitCode::from(2);
+    }
+    run_mcp_stdio()
 }
 
 fn parse_epoch_or_timestamp(raw: &str) -> Option<i64> {

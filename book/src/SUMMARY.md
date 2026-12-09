@@ -6,6 +6,7 @@
 # Getting Started
 
 - [Quickstart](./quickstart.md)
+- [Interactive WASM Playground](./playground.md)
 - [CLI and Python SDK Reference](./cli-and-python.md)
 
 # OKF Trust Auditing

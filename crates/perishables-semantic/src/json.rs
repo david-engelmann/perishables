@@ -62,6 +62,12 @@ impl Json {
     }
 }
 
+/// Parse a UTF-8 JSON document into a [`Json`] value.
+///
+/// # Errors
+///
+/// Returns an error description if the input is malformed JSON or contains
+/// trailing non-whitespace characters.
 pub fn parse(text: &str) -> Result<Json, String> {
     let mut parser = Parser {
         chars: text.chars().collect(),
