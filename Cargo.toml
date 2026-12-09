@@ -5,9 +5,10 @@ members = [
     "crates/perishables-semantic",
     "crates/perishables",
 ]
+exclude = ["fuzz", "playground"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -21,5 +22,5 @@ missing_docs = "deny"
 all = "deny"
 
 [workspace.dependencies]
-perishables-core = { version = "0.2.2", path = "crates/perishables-core" }
-perishables-semantic = { version = "0.2.2", path = "crates/perishables-semantic" }
+perishables-core = { version = "0.3.0", path = "crates/perishables-core" }
+perishables-semantic = { version = "0.3.0", path = "crates/perishables-semantic" }

@@ -306,6 +306,83 @@ impl Bundle {
         })
     }
 
+    /// Build a bundle directly from in-memory `(posix_path, bytes)` entries.
+    ///
+    /// Never inspects the filesystem or clock, making it suitable for
+    /// deterministic WASM and sandboxed evaluation.
+    pub fn from_entries(entries: &[(&str, &[u8])]) -> Bundle {
+        let mut entry_map: std::collections::BTreeMap<String, &[u8]> =
+            std::collections::BTreeMap::new();
+        for (raw_path, bytes) in entries {
+            let norm = raw_path.replace('\\', "/");
+            let clean = norm.trim_start_matches("./").trim_start_matches('/');
+            if !clean.is_empty() && !clean.split('/').any(|seg| seg.starts_with('.')) {
+                entry_map.insert(clean.to_string(), bytes);
+            }
+        }
+        let files: std::collections::BTreeSet<String> = entry_map.keys().cloned().collect();
+        let okf_version = entry_map
+            .get("index.md")
+            .and_then(|raw| std::str::from_utf8(raw).ok())
+            .and_then(parse_frontmatter)
+            .and_then(|fm| {
+                fm.get("okf_version")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            });
+
+        let mut concepts = Vec::new();
+        for (path, raw) in &entry_map {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            if !name.ends_with(".md") || name == "index.md" || name == "log.md" {
+                continue;
+            }
+            let Ok(text) = std::str::from_utf8(raw) else {
+                continue;
+            };
+            let Some(fm) = parse_frontmatter(text) else {
+                continue;
+            };
+            if fm.get("type").and_then(Value::as_str).is_none() {
+                continue;
+            }
+            let id = path.strip_suffix(".md").unwrap_or(path).to_string();
+            let linked = linked_python_with(&id, body_of(text), &files, |resolved| {
+                entry_map
+                    .get(resolved)
+                    .and_then(|b| std::str::from_utf8(b).ok())
+                    .map(str::to_string)
+            });
+            concepts.push(build_concept(id, &fm, text, linked));
+        }
+        concepts.sort_by(|a, b| a.id.cmp(&b.id));
+
+        let mut source_bytes = std::collections::BTreeMap::new();
+        for concept in &concepts {
+            for source in &concept.sources {
+                let Some(resource) = &source.resource else {
+                    continue;
+                };
+                let Some(resolved) = resolve_file_path(&concept.id, resource) else {
+                    continue;
+                };
+                if source.sha256.is_some()
+                    && !source_bytes.contains_key(&resolved)
+                    && let Some(bytes) = entry_map.get(&resolved)
+                {
+                    source_bytes.insert(resolved, bytes.to_vec());
+                }
+            }
+        }
+        Bundle {
+            concepts,
+            okf_version,
+            files: Some(files),
+            source_bytes,
+            source_modified: std::collections::BTreeMap::new(),
+        }
+    }
+
     /// Build a bundle from in-memory concepts.
     pub fn from_concepts(mut concepts: Vec<Concept>) -> Bundle {
         concepts.sort_by(|a, b| a.id.cmp(&b.id));
@@ -376,13 +453,15 @@ fn to_posix_id(rel: &Path) -> String {
     text.strip_suffix(".md").unwrap_or(&text).to_string()
 }
 
-/// The first in-bundle Python file a body links to, read as text.
-fn linked_python_file(
+fn linked_python_with<F>(
     id: &str,
     body: &str,
-    root: &Path,
     files: &std::collections::BTreeSet<String>,
-) -> Option<String> {
+    mut read_text: F,
+) -> Option<String>
+where
+    F: FnMut(&str) -> Option<String>,
+{
     let mut rest = body;
     while let Some(start) = rest.find("](") {
         let after = &rest[start + 2..];
@@ -394,7 +473,7 @@ fn linked_python_file(
             && let Some(path) = resolve_file_path(id, target)
             && files.contains(&path)
         {
-            return fs::read_to_string(root.join(path_from_posix(&path))).ok();
+            return read_text(&path);
         }
         rest = &after[end + 1..];
     }
@@ -408,6 +487,13 @@ fn concept_from_frontmatter(
     root: &Path,
     files: &std::collections::BTreeSet<String>,
 ) -> Concept {
+    let linked = linked_python_with(&id, body_of(text), files, |path| {
+        fs::read_to_string(root.join(path_from_posix(path))).ok()
+    });
+    build_concept(id, fm, text, linked)
+}
+
+fn build_concept(id: String, fm: &Value, text: &str, file_code: Option<String>) -> Concept {
     let status = fm
         .get("status")
         .and_then(Value::as_str)
@@ -475,7 +561,6 @@ fn concept_from_frontmatter(
         .and_then(Value::as_str)
         .map(str::to_string);
     let blocks = code_blocks(body);
-    let file_code = linked_python_file(&id, body, root, files);
     let claimed = claimed_result(body);
     let concept_type = fm
         .get("type")

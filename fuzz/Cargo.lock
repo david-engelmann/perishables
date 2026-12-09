@@ -71,7 +71,7 @@ dependencies = [
 
 [[package]]
 name = "perishables-core"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "perishables-fuzz"
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "perishables-semantic"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "perishables-core",
 ]

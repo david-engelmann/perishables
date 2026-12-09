@@ -544,3 +544,42 @@ fn all_seven_semantic_ecosystems_and_unified_grade_work_end_to_end() {
     assert_eq!(multi_fail.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&multi_fail.stdout).contains("\"DANGLING_METRIC_REFERENCE\""));
 }
+
+#[test]
+fn init_and_refresh_hashes_roundtrip() {
+    let root = temp_path("init-refresh");
+    let _ = std::fs::remove_dir_all(&root);
+    let root_str = root.to_str().expect("utf8 path");
+
+    // 1. init requires --as-of (zero ambient clock).
+    let no_clock = run_cli(&["init", root_str]);
+    assert_eq!(no_clock.status.code(), Some(2));
+
+    // 2. init scaffolds a clean bundle passing both audit and drift at as-of date.
+    let init_out = run_cli(&["init", root_str, "--as-of", "2026-12-09"]);
+    assert_eq!(init_out.status.code(), Some(0));
+
+    let audit_out = run_cli(&["audit", root_str, "--as-of", "2026-12-09", "--no-exec"]);
+    assert_eq!(audit_out.status.code(), Some(0));
+
+    let check_clean = run_cli(&["refresh-hashes", root_str, "--check"]);
+    assert_eq!(check_clean.status.code(), Some(0));
+
+    // 3. Mutating source file triggers exit 1 under --check, then repairs under refresh-hashes.
+    std::fs::write(
+        root.join("sources/sample_orders.csv"),
+        "order_id,amount_cents\n1,99900\n",
+    )
+    .expect("modify sample source");
+
+    let check_dirty = run_cli(&["refresh-hashes", root_str, "--check"]);
+    assert_eq!(check_dirty.status.code(), Some(1));
+
+    let refreshed = run_cli(&["refresh-hashes", root_str]);
+    assert_eq!(refreshed.status.code(), Some(0));
+
+    let check_repaired = run_cli(&["refresh-hashes", root_str, "--check"]);
+    assert_eq!(check_repaired.status.code(), Some(0));
+
+    let _ = std::fs::remove_dir_all(&root);
+}

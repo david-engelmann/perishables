@@ -15,6 +15,7 @@
   </p>
   <p>
     <a href="https://david-engelmann.github.io/perishables/">Documentation Book</a> ·
+    <a href="https://david-engelmann.github.io/perishables/playground.html">WASM Playground</a> ·
     <a href="https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md">OKF Trust Model</a> ·
     <a href="https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md">7 Semantic Layers</a> ·
     <a href="https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md">Native LookML</a> ·
@@ -167,11 +168,24 @@ sarif_doc = perishables.grade_sarif(["orders.view.lookml"], ecosystem="looker")
 ```
 
 ```yaml
-- uses: david-engelmann/perishables@v0.2.2
+- uses: david-engelmann/perishables@v0.3.0
   with:
     command: grade-looker
     path: "views/orders.view.lookml models/sales.model.lookml"
     format: github
+```
+
+### Scaffolding, Pre-commit, and MCP Server
+
+```sh
+# Scaffold a clean OKF v0.3 bundle with pinned verification date
+perishables init ./my-bundle --as-of 2026-12-09
+
+# Verify or refresh recorded source SHA-256 hashes (usable via .pre-commit-hooks.yaml)
+perishables refresh-hashes ./my-bundle --check
+
+# Serve perishables_audit, perishables_drift, and perishables_grade over MCP JSON-RPC 2.0 stdio
+perishables mcp
 ```
 
 ---
@@ -228,9 +242,9 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | --- | --- | --- |
 | [`perishables-core`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables-core/README.md) | `0` (`std` only) | OKF v0.3 parser, civil-day calendar math, FIPS 180-4 SHA-256, `recompute_tier`, currency, supersession, and drift checks. |
 | [`perishables-semantic`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables-semantic/README.md) | `0` (`std` only) | Native JSON, YAML, JS `cube()`/`view()`, and LookML lexers/parsers plus format-blind `Definition` grading. |
-| [`perishables`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables/README.md) | `0` (`std` only) | CLI binary, AST-screened Python attestation runner, canonical JSON & OASIS SARIF 2.1.0 renderers, corpus gate, and shell completions. |
+| [`perishables`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables/README.md) | `0` (`std` only) | CLI binary (`audit`, `drift`, `init`, `refresh-hashes`, `mcp`, `grade*`, `audit-osi`), AST Python runner, JSON & SARIF 2.1.0 renderers, and shell completions. |
 
-- **Specifications:** [Published Documentation Book](https://david-engelmann.github.io/perishables/) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-NOTES.md) · [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ARCHITECTURE.md) · [`docs/DESIGN.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md) · [`docs/ATTESTATION.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ATTESTATION.md) · [`docs/DESIGN-OSI.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-OSI.md) · [`docs/CROSS-ECOSYSTEM.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md) · [`docs/LOOKML.md`](https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md) · [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md)
+- **Specifications:** [Published Documentation Book](https://david-engelmann.github.io/perishables/) · [Interactive WASM Playground](https://david-engelmann.github.io/perishables/playground.html) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-NOTES.md) · [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ARCHITECTURE.md) · [`docs/DESIGN.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md) · [`docs/ATTESTATION.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ATTESTATION.md) · [`docs/DESIGN-OSI.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-OSI.md) · [`docs/CROSS-ECOSYSTEM.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md) · [`docs/LOOKML.md`](https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md) · [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md)
 - **Guides & Policies:** [`docs/COMPARISON.md`](https://github.com/david-engelmann/perishables/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/perishables/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/perishables/tree/main/examples) · [`fuzz/`](https://github.com/david-engelmann/perishables/tree/main/fuzz) · [`AGENTS.md`](https://github.com/david-engelmann/perishables/blob/main/AGENTS.md) · [`SECURITY.md`](https://github.com/david-engelmann/perishables/blob/main/SECURITY.md)
 
 ## License

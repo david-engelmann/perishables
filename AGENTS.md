@@ -10,6 +10,9 @@ Prefer `--format json` when inspecting structured findings programmatically, `--
 perishables audit ./bundle --as-of 2026-11-20 --format json
 perishables audit ./untrusted-bundle --as-of 2026-11-20 --no-exec --format json
 perishables drift ./bundle --format json
+perishables init ./new-bundle --as-of 2026-12-09
+perishables refresh-hashes ./bundle --check
+perishables mcp
 perishables grade model.yaml orders.view.lookml --format sarif --output semantic.sarif
 perishables corpus --format json
 ```

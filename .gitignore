@@ -14,3 +14,6 @@ __pycache__/
 .idea/
 .vscode/
 *.sarif
+/playground/pkg/
+/playground/target/
+/book/src/playground/pkg/

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>perishables WASM Trust-Decay & Semantic Grader Playground</title>
+<style>
+  :root { color-scheme: dark; --bg: #0d1117; --card: #161b22; --border: #30363d; --fg: #e6edf3; --muted: #8b949e; --ok: #34d399; --err: #f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; background: var(--bg); color: var(--fg); font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+  h2 { margin: 0; font-size: 13px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input, select, textarea, button { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: #010409; color: var(--fg); }
+  textarea { width: 100%; min-height: 112px; resize: vertical; }
+  button { background: #1f6feb; border-color: #388bfd; font-weight: 600; cursor: pointer; }
+  .mono { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+  svg { width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h2>1. Live OKF Point-in-Time Trust-Decay &amp; SHA-256 Drift Auditor (Rust WASM)</h2>
+    <div class="row">
+      <label>--as-of day <input id="daySlider" type="range" min="0" max="240" value="90" style="width:240px"></label>
+      <span id="asOfLabel" class="mono">2026-08-30</span>
+      <button id="driftBtn" type="button" disabled style="background:#b62324;border-color:#f85149">Modify orders.csv (Trigger SOURCE_DRIFT)</button>
+      <button id="resetCsvBtn" type="button" disabled style="background:#238636;border-color:#3fb950">Reset Clean CSV</button>
+    </div>
+    <div id="timelineSvg">Loading WASM...</div>
+    <div class="two">
+      <textarea id="csvIn">order_id,amount_cents
+1,12500
+2,7500
+</textarea>
+      <textarea id="churnIn">---
+id: metrics/churn
+type: Metric
+status: stable
+generated:
+  at: "2026-07-01T00:00:00Z"
+stale_after: "2027-01-15T00:00:00Z"
+verified:
+  - by: "human:analyst"
+    at: "2026-07-10T00:00:00Z"
+---
+
+Monthly logo churn rate.
+</textarea>
+    </div>
+    <div id="auditFindings" class="mono"></div>
+  </div>
+  <div class="card">
+    <h2>2. Live Semantic-Layer Grader (perishables_semantic in WASM)</h2>
+    <div class="row">
+      <select id="eco">
+        <option value="lookml">lookml</option>
+        <option value="dbt">dbt</option>
+        <option value="ossie">ossie</option>
+        <option value="snowflake">snowflake</option>
+        <option value="cube">cube</option>
+      </select>
+    </div>
+    <textarea id="semIn">view: orders {
+  dimension: amount { type: number sql: ${TABLE}.amount ;; }
+  measure: total_revenue { type: sum sql: ${amount} ;; }
+  measure: broken_ratio { type: number sql: ${total_revenue} / ${missing_count} ;; }
+}</textarea>
+    <div id="semOut" class="mono"></div>
+  </div>
+</div>
+<script type="module">
+  import init, { evaluate_bundle_at, grade_semantic_snippet } from "./pkg/perishables_playground.js";
+  const CLEAN_CSV = "order_id,amount_cents\n1,12500\n2,7500\n";
+  function dateFromOffset(days) {
+    const d = new Date(Date.UTC(2026, 5, 1 + Number(days)));
+    return d.toISOString().slice(0, 10);
+  }
+  function renderAudit() {
+    const day = dateFromOffset(document.getElementById("daySlider").value);
+    document.getElementById("asOfLabel").textContent = day;
+    const r = JSON.parse(evaluate_bundle_at(day, document.getElementById("csvIn").value, document.getElementById("churnIn").value));
+    const el = document.getElementById("auditFindings");
+    if (!r.ok) { el.style.color = "var(--err)"; el.textContent = r.error; return; }
+    document.getElementById("timelineSvg").innerHTML = r.svg;
+    el.style.color = r.finding_count === 0 ? "var(--ok)" : "var(--err)";
+    el.textContent = r.finding_count === 0 ? `PASS at ${r.as_of}: 0 findings` : r.findings.map((f) => `[${f.code}] ${f.concept}: ${f.detail}`).join("\n");
+  }
+  function renderSem() {
+    const r = JSON.parse(grade_semantic_snippet(document.getElementById("eco").value, document.getElementById("semIn").value));
+    const el = document.getElementById("semOut");
+    if (!r.ok) { el.style.color = "var(--err)"; el.textContent = r.error; return; }
+    el.style.color = r.finding_count === 0 ? "var(--ok)" : "var(--err)";
+    el.textContent = `measures=${r.measures} dimensions=${r.dimensions} metrics=${r.metrics} findings=${r.finding_count}\n` +
+      r.findings.map((f) => `[${f.code}] ${f.item}: ${f.detail}`).join("\n");
+  }
+  init().then(() => {
+    for (const id of ["driftBtn", "resetCsvBtn"]) document.getElementById(id).disabled = false;
+    for (const id of ["daySlider", "csvIn", "churnIn"]) document.getElementById(id).addEventListener("input", renderAudit);
+    document.getElementById("driftBtn").addEventListener("click", () => { document.getElementById("csvIn").value = "order_id,amount_cents\n1,99999\n"; renderAudit(); });
+    document.getElementById("resetCsvBtn").addEventListener("click", () => { document.getElementById("csvIn").value = CLEAN_CSV; renderAudit(); });
+    for (const id of ["eco", "semIn"]) document.getElementById(id).addEventListener("input", renderSem);
+    renderAudit();
+    renderSem();
+  }).catch((err) => { document.getElementById("timelineSvg").textContent = String(err); });
+</script>
+</body>
+</html>

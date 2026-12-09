@@ -2,6 +2,15 @@
 
 All notable changes to `perishables` and its published planted-defect corpus are recorded in this file.
 
+## [0.3.0] - 2026-12-09
+
+### Added
+
+- Zero-dependency JSON-RPC 2.0 MCP stdio server (`perishables mcp`, module `perishables::mcp`) exposing `perishables_audit`, `perishables_drift`, and `perishables_grade` over `perishables_semantic::parse_json` without external crates or ambient clock reads.
+- `perishables init <DIR> --as-of <YYYY-MM-DD>` bundle scaffolder and `perishables refresh-hashes <BUNDLE> [--check]` SHA-256 verification and upkeep command, plus `.pre-commit-hooks.yaml` hooks (`perishables-drift`, `perishables-refresh-hashes`, `perishables-grade`) and updated Bash, Zsh, Fish, and PowerShell completions.
+- In-memory `Bundle::from_entries` constructor in `perishables-core` and interactive WebAssembly Trust-Decay and Semantic Grader playground (`playground/`, hosted in the documentation book).
+- GitHub Linguist `.gitattributes` classifications keeping Rust as primary language and monthly grouped `github-actions` Dependabot updates.
+
 ## [0.2.2] - 2026-12-08
 
 ### Added

@@ -1,14 +1,20 @@
 - id: perishables-drift
-  name: perishables source drift check
-  description: Verify recorded SHA-256 hashes of in-bundle OKF sources
+  name: Perishables OKF SHA-256 drift check
+  description: Verify source file SHA-256 hashes recorded in Open Knowledge Format concept frontmatter.
   entry: perishables drift
-  args: ["."]
-  language: rust
+  language: system
+  pass_filenames: false
+
+- id: perishables-refresh-hashes
+  name: Perishables verify source SHA-256 hashes
+  description: Verify recorded SHA-256 hashes against files in an Open Knowledge Format bundle.
+  entry: perishables refresh-hashes --check
+  language: system
   pass_filenames: false
 
 - id: perishables-grade
-  name: perishables semantic-layer grader
-  description: Grade dbt, Ossie, Snowflake, Databricks, Cube, Looker/LookML, or AtScale definitions (override files in .pre-commit-config.yaml for custom paths)
+  name: Perishables semantic-layer grader
+  description: Grade semantic-layer definition files (dbt, Ossie, Snowflake, Databricks, Cube, Looker/LookML, AtScale).
   entry: perishables grade
-  language: rust
-  files: (\.lookml$|semantic.*\.(json|ya?ml)$|manifest\.json$)
+  language: system
+  files: \.(lookml|semantic\.ya?ml|json|ya?ml)$
