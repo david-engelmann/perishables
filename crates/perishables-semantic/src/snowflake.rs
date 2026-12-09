@@ -62,6 +62,8 @@ pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
                             description: opt_text_of(dim, "description"),
                             model: table_name.clone(),
                             refs: Vec::new(),
+                            file: None,
+                            line: None,
                         });
                     }
                 }
@@ -77,6 +79,9 @@ pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
                         kind: "snowflake".to_string(),
                         measure_refs: Vec::new(),
                         metric_refs: Vec::new(),
+                        model: Some(table_name.clone()),
+                        file: None,
+                        line: None,
                     });
                 }
             }
@@ -88,6 +93,8 @@ pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
                 name: text_of(rel, "name"),
                 left_table: text_of(rel, "left_table"),
                 right_table: text_of(rel, "right_table"),
+                file: None,
+                line: None,
             });
         }
     }

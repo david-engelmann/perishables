@@ -189,7 +189,38 @@ fn no_exec_marks_computations_skipped() {
     assert_eq!(reports.len(), 1);
     assert!(matches!(reports[0].verdict, Verdict::Skipped(_)));
     assert!(reports[0].artifact_hash.is_some());
-    assert!(findings_from_reports(&reports).is_empty());
+    let findings = findings_from_reports(&reports);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].code, FindingCode::UnattestedClaim);
+    assert!(mismatch_findings(&reports).is_empty());
+}
+
+#[test]
+fn ast_allowlist_blocks_dunder_and_unsafe_builtins() {
+    for snippet in [
+        "__import__('math')\nresult = 1",
+        "x = getattr(abs, '__class__')\nresult = 1",
+        "import io\nresult = 1",
+    ] {
+        let dir = make_temp_bundle(&format!(
+            "---\ntype: Attested Computation\nstatus: stable\nruntime: python\nclaimed_result: 1\n---\n\n```python\n{snippet}\n```\n"
+        ));
+        let bundle = Bundle::load(&dir).expect("bundle loads");
+        let reports = run_computations(&bundle, &ExecConfig::default());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            matches!(
+                reports[0].verdict,
+                Verdict::NotAttestable(_) | Verdict::NonDeterministicProfile(_)
+            ),
+            "expected NotAttestable or NonDeterministicProfile for snippet {snippet:?}, got {:?}",
+            reports[0].verdict
+        );
+        assert_eq!(
+            findings_from_reports(&reports)[0].code,
+            FindingCode::UnattestedClaim
+        );
+    }
 }
 
 #[test]

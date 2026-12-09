@@ -47,6 +47,8 @@ pub fn read_databricks_definition(text: &str) -> Result<Definition, String> {
                         description: opt_text_of(column, "description"),
                         model: identifier.clone(),
                         refs: Vec::new(),
+                        file: None,
+                        line: None,
                     });
                 }
             }

@@ -61,6 +61,8 @@ fn definition_from(root: &Json) -> Definition {
                         description: opt_text_of(field, "description"),
                         model: dataset_name.clone(),
                         refs: Vec::new(),
+                        file: None,
+                        line: None,
                     });
                 }
             }
@@ -77,6 +79,9 @@ fn definition_from(root: &Json) -> Definition {
                 kind: "ossie".to_string(),
                 measure_refs: Vec::new(),
                 metric_refs: Vec::new(),
+                model: None,
+                file: None,
+                line: None,
             });
         }
     }
@@ -93,6 +98,8 @@ fn definition_from(root: &Json) -> Definition {
                 name,
                 left_table: left,
                 right_table: right,
+                file: None,
+                line: None,
             });
         }
     }

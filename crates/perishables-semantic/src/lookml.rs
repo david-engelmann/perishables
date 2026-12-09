@@ -47,7 +47,7 @@ pub enum Value {
 /// Parse one LookML file into its block tree, the public
 /// intermediate the design record promises.
 pub fn parse_tree(text: &str) -> Result<Vec<Item>, String> {
-    parse_file(text)
+    parse_spanned(text).map(|items| items.into_iter().map(SpannedItem::into_item).collect())
 }
 
 /// Parse one LookML file's text into the grading model.
@@ -63,18 +63,39 @@ pub fn read_lookml_definition(text: &str) -> Result<Definition, String> {
 /// matched against the provided paths.
 pub fn read_lookml_project(files: &[(String, String)]) -> Result<Definition, String> {
     let mut views: Vec<ViewData> = Vec::new();
-    let mut explores: Vec<(String, Vec<Item>)> = Vec::new();
+    let mut explores: Vec<(String, String, Vec<SpannedItem>)> = Vec::new();
     let mut includes: Vec<String> = Vec::new();
-    for (_path, text) in files {
-        for item in parse_file(text)? {
+    for (path, text) in files {
+        for item in parse_spanned(text)? {
             match item {
-                Item::Block(kind, Some(name), children) if kind == "view" => {
-                    views.push(collect_view(&children, &name));
+                SpannedItem::Block(kind, Some(raw_name), children, _line) if kind == "view" => {
+                    let is_refinement = raw_name.starts_with('+');
+                    let base_name = raw_name.trim_start_matches('+').to_string();
+                    if is_refinement
+                        && let Some(existing) = views.iter_mut().find(|v| v.name == base_name)
+                    {
+                        collect_view_into(&children, &base_name, path, existing);
+                    } else {
+                        let mut data = ViewData::new(base_name.clone());
+                        collect_view_into(&children, &base_name, path, &mut data);
+                        views.push(data);
+                    }
                 }
-                Item::Block(kind, Some(name), children) if kind == "explore" => {
-                    explores.push((name, children));
+                SpannedItem::Block(kind, Some(raw_name), children, _line) if kind == "explore" => {
+                    let is_refinement = raw_name.starts_with('+');
+                    let base_name = raw_name.trim_start_matches('+').to_string();
+                    if is_refinement
+                        && let Some(existing) =
+                            explores.iter_mut().find(|(n, _, _)| n == &base_name)
+                    {
+                        existing.2.extend(children);
+                    } else {
+                        explores.push((base_name, path.clone(), children));
+                    }
                 }
-                Item::Prop(key, Value::Single(pattern)) if key == "include" => {
+                SpannedItem::Prop(key, SpannedValue::Single(pattern), _line)
+                    if key == "include" =>
+                {
                     includes.push(pattern);
                 }
                 _ => {}
@@ -101,10 +122,14 @@ pub fn read_lookml_project(files: &[(String, String)]) -> Result<Definition, Str
                 .push(format!("{}.{}", view.name, metric.name));
             def.metrics.push(metric.clone());
         }
+        for extra in &view.extra_fields {
+            def.qualified_fields
+                .push(format!("{}.{}", view.name, extra));
+        }
         def.aliases.extend(view.aliases.iter().cloned());
     }
-    for (name, children) in &explores {
-        collect_explore(children, name, &mut def);
+    for (name, path, children) in &explores {
+        collect_explore(children, name, path, &views, &mut def);
     }
     Ok(def)
 }
@@ -114,24 +139,39 @@ struct ViewData {
     name: String,
     dimensions: Vec<Dimension>,
     metrics: Vec<Metric>,
+    extra_fields: Vec<String>,
     aliases: Vec<Alias>,
     extends: Vec<String>,
+    extends_loc: Option<(String, u32)>,
 }
 
-fn collect_view(children: &[Item], view: &str) -> ViewData {
-    let mut data = ViewData {
-        name: view.to_string(),
-        dimensions: Vec::new(),
-        metrics: Vec::new(),
-        aliases: Vec::new(),
-        extends: Vec::new(),
-    };
-    if let Some(Value::List(parents)) = prop(children, "extends") {
-        data.extends = parents.clone();
+impl ViewData {
+    fn new(name: String) -> Self {
+        Self {
+            name,
+            dimensions: Vec::new(),
+            metrics: Vec::new(),
+            extra_fields: Vec::new(),
+            aliases: Vec::new(),
+            extends: Vec::new(),
+            extends_loc: None,
+        }
+    }
+}
+
+fn collect_view_into(children: &[SpannedItem], view: &str, file: &str, data: &mut ViewData) {
+    for item in children {
+        if let SpannedItem::Prop(k, SpannedValue::List(parents), line) = item
+            && k == "extends"
+        {
+            data.extends.extend(parents.iter().cloned());
+            data.extends_loc
+                .get_or_insert_with(|| (file.to_string(), *line));
+        }
     }
     for item in children {
         match item {
-            Item::Block(kind, Some(name), fields)
+            SpannedItem::Block(kind, Some(name), fields, line)
                 if kind == "dimension" || kind == "dimension_group" =>
             {
                 push_aliases(
@@ -139,41 +179,74 @@ fn collect_view(children: &[Item], view: &str) -> ViewData {
                     &format!("dimension {view}.{name}"),
                     &mut data.aliases,
                 );
-                let mut dim_refs = match prop(fields, "sql") {
-                    Some(Value::Sql(sql)) => extract_refs(sql),
+                let mut dim_refs = match prop_spanned(fields, "sql") {
+                    Some(SpannedValue::Sql(sql)) => extract_refs(sql),
                     _ => Vec::new(),
                 };
                 dim_refs.sort();
                 dim_refs.dedup();
+                if kind == "dimension_group" {
+                    let tfs: Vec<String> = match prop_spanned(fields, "timeframes") {
+                        Some(SpannedValue::List(list)) => list.clone(),
+                        _ if matches!(
+                            prop_spanned_str(fields, "type").as_deref(),
+                            None | Some("time")
+                        ) =>
+                        {
+                            vec![
+                                "raw".into(),
+                                "time".into(),
+                                "date".into(),
+                                "week".into(),
+                                "month".into(),
+                                "quarter".into(),
+                                "year".into(),
+                            ]
+                        }
+                        _ => Vec::new(),
+                    };
+                    for tf in tfs {
+                        data.extra_fields.push(format!("{name}_{tf}"));
+                    }
+                }
                 data.dimensions.push(Dimension {
                     name: name.clone(),
-                    label: prop_string(fields, "label"),
-                    description: prop_string(fields, "description"),
+                    label: prop_spanned_str(fields, "label"),
+                    description: prop_spanned_str(fields, "description"),
                     model: view.to_string(),
                     refs: dim_refs,
+                    file: Some(file.to_string()),
+                    line: Some(*line),
                 });
             }
-            Item::Block(kind, Some(name), fields) if kind == "measure" => {
+            SpannedItem::Block(kind, Some(name), fields, line) if kind == "measure" => {
                 push_aliases(fields, &format!("measure {view}.{name}"), &mut data.aliases);
-                let mut refs = match prop(fields, "sql") {
-                    Some(Value::Sql(sql)) => extract_refs(sql),
+                let mut refs = match prop_spanned(fields, "sql") {
+                    Some(SpannedValue::Sql(sql)) => extract_refs(sql),
                     _ => Vec::new(),
                 };
                 refs.sort();
                 refs.dedup();
                 data.metrics.push(Metric {
                     name: name.clone(),
-                    label: prop_string(fields, "label"),
-                    description: prop_string(fields, "description"),
+                    label: prop_spanned_str(fields, "label"),
+                    description: prop_spanned_str(fields, "description"),
                     kind: "lookml_measure".to_string(),
                     measure_refs: refs,
                     metric_refs: Vec::new(),
+                    model: Some(view.to_string()),
+                    file: Some(file.to_string()),
+                    line: Some(*line),
                 });
+            }
+            SpannedItem::Block(kind, Some(name), _, _)
+                if kind == "parameter" || kind == "filter" =>
+            {
+                data.extra_fields.push(name.clone());
             }
             _ => {}
         }
     }
-    data
 }
 
 /// Extends is a declared structural reference between
@@ -184,11 +257,17 @@ fn collect_view(children: &[Item], view: &str) -> ViewData {
 /// the chain needs.
 fn resolve_extends(views: &mut [ViewData], def: &mut Definition) {
     for view in views.iter() {
+        let (file, line) = match &view.extends_loc {
+            Some((f, l)) => (Some(f.clone()), Some(*l)),
+            None => (None, None),
+        };
         for parent in &view.extends {
             def.relationships.push(Relationship {
                 name: format!("{}_to_{parent}", view.name),
                 left_table: view.name.clone(),
                 right_table: parent.clone(),
+                file: file.clone(),
+                line,
             });
         }
     }
@@ -215,7 +294,16 @@ fn resolve_extends(views: &mut [ViewData], def: &mut Definition) {
                     .filter(|m| !views[i].metrics.iter().any(|c| c.name == m.name))
                     .cloned()
                     .collect();
-                if !missing_dims.is_empty() || !missing_metrics.is_empty() {
+                let missing_extras: Vec<String> = parent_data
+                    .extra_fields
+                    .iter()
+                    .filter(|e| !views[i].extra_fields.iter().any(|c| c == *e))
+                    .cloned()
+                    .collect();
+                if !missing_dims.is_empty()
+                    || !missing_metrics.is_empty()
+                    || !missing_extras.is_empty()
+                {
                     // An inherited field keeps its home view as
                     // its model. It is the parent's field made
                     // addressable through the child, which the
@@ -223,6 +311,7 @@ fn resolve_extends(views: &mut [ViewData], def: &mut Definition) {
                     // competing claim by the child.
                     views[i].dimensions.extend(missing_dims);
                     views[i].metrics.extend(missing_metrics);
+                    views[i].extra_fields.extend(missing_extras);
                     changed = true;
                 }
             }
@@ -307,29 +396,53 @@ fn include_matches(pattern: &str, path: &str) -> bool {
     false
 }
 
-fn collect_explore(children: &[Item], explore: &str, def: &mut Definition) {
+fn collect_explore(
+    children: &[SpannedItem],
+    explore: &str,
+    file: &str,
+    views: &[ViewData],
+    def: &mut Definition,
+) {
     let base = children
         .iter()
         .find_map(|item| match item {
-            Item::Prop(key, Value::Single(v)) if key == "view_name" => Some(v.clone()),
+            SpannedItem::Prop(key, SpannedValue::Single(v), _) if key == "view_name" => {
+                Some(v.clone())
+            }
             _ => None,
         })
         .unwrap_or_else(|| explore.to_string());
     for item in children {
-        if let Item::Block(kind, Some(name), _) = item
+        if let SpannedItem::Block(kind, Some(name), fields, line) = item
             && kind == "join"
         {
+            let target = prop_spanned_str(fields, "from").unwrap_or_else(|| name.clone());
+            if target != *name
+                && let Some(src) = views.iter().find(|v| v.name == target)
+            {
+                for dim in &src.dimensions {
+                    def.qualified_fields.push(format!("{name}.{}", dim.name));
+                }
+                for m in &src.metrics {
+                    def.qualified_fields.push(format!("{name}.{}", m.name));
+                }
+                for extra in &src.extra_fields {
+                    def.qualified_fields.push(format!("{name}.{extra}"));
+                }
+            }
             def.relationships.push(Relationship {
                 name: format!("{base}_to_{name}"),
                 left_table: base.clone(),
-                right_table: name.clone(),
+                right_table: target,
+                file: Some(file.to_string()),
+                line: Some(*line),
             });
         }
     }
 }
 
-fn push_aliases(fields: &[Item], owner: &str, aliases: &mut Vec<Alias>) {
-    if let Some(Value::List(terms)) = prop(fields, "synonyms") {
+fn push_aliases(fields: &[SpannedItem], owner: &str, aliases: &mut Vec<Alias>) {
+    if let Some(SpannedValue::List(terms)) = prop_spanned(fields, "synonyms") {
         for term in terms {
             aliases.push(Alias {
                 term: term.clone(),
@@ -339,18 +452,55 @@ fn push_aliases(fields: &[Item], owner: &str, aliases: &mut Vec<Alias>) {
     }
 }
 
+fn prop_spanned<'a>(fields: &'a [SpannedItem], key: &str) -> Option<&'a SpannedValue> {
+    fields.iter().find_map(|item| match item {
+        SpannedItem::Prop(k, v, _) if k == key => Some(v),
+        _ => None,
+    })
+}
+
+fn prop_spanned_str(fields: &[SpannedItem], key: &str) -> Option<String> {
+    match prop_spanned(fields, key) {
+        Some(SpannedValue::Single(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+enum SpannedValue {
+    Single(String),
+    List(Vec<String>),
+    Sql(String),
+}
+
+enum SpannedItem {
+    Prop(String, SpannedValue, u32),
+    Block(String, Option<String>, Vec<SpannedItem>, u32),
+}
+
+impl SpannedItem {
+    fn into_item(self) -> Item {
+        match self {
+            Self::Prop(k, v, _) => Item::Prop(
+                k,
+                match v {
+                    SpannedValue::Single(s) => Value::Single(s),
+                    SpannedValue::List(l) => Value::List(l),
+                    SpannedValue::Sql(s) => Value::Sql(s),
+                },
+            ),
+            Self::Block(k, n, c, _) => {
+                Item::Block(k, n, c.into_iter().map(Self::into_item).collect())
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 fn prop<'a>(fields: &'a [Item], key: &str) -> Option<&'a Value> {
     fields.iter().find_map(|item| match item {
         Item::Prop(k, v) if k == key => Some(v),
         _ => None,
     })
-}
-
-fn prop_string(fields: &[Item], key: &str) -> Option<String> {
-    match prop(fields, key) {
-        Some(Value::Single(s)) => Some(s.clone()),
-        _ => None,
-    }
 }
 
 /// Field references inside a SQL chunk, the dollar brace
@@ -381,22 +531,32 @@ fn extract_refs(sql: &str) -> Vec<String> {
 
 struct Scanner<'a> {
     chars: std::iter::Peekable<std::str::Chars<'a>>,
+    line: u32,
 }
 
 impl<'a> Scanner<'a> {
     fn new(text: &'a str) -> Self {
         Scanner {
             chars: text.chars().peekable(),
+            line: 1,
         }
+    }
+
+    fn take(&mut self) -> Option<char> {
+        let c = self.chars.next()?;
+        if c == '\n' {
+            self.line = self.line.saturating_add(1);
+        }
+        Some(c)
     }
 
     fn skip_space_and_comments(&mut self) {
         loop {
             while matches!(self.chars.peek(), Some(c) if c.is_whitespace()) {
-                self.chars.next();
+                self.take();
             }
             if self.chars.peek() == Some(&'#') {
-                for c in self.chars.by_ref() {
+                while let Some(c) = self.take() {
                     if c == '\n' {
                         break;
                     }
@@ -412,18 +572,17 @@ impl<'a> Scanner<'a> {
         self.chars.peek().copied()
     }
 
-    fn take(&mut self) -> Option<char> {
-        self.chars.next()
-    }
-
     /// A bareword runs over identifier characters, dots
-    /// included, so qualified names stay whole.
+    /// included, so qualified names and leading `+` refinements stay whole.
     fn bareword(&mut self) -> String {
         let mut out = String::new();
-        while let Some(c) = self.chars.peek() {
-            if c.is_alphanumeric() || matches!(c, '_' | '.' | '-' | '/') {
-                out.push(*c);
-                self.chars.next();
+        while let Some(c) = self.chars.peek().copied() {
+            if c.is_alphanumeric()
+                || matches!(c, '_' | '.' | '-' | '/')
+                || (c == '+' && out.is_empty())
+            {
+                out.push(c);
+                self.take();
             } else {
                 break;
             }
@@ -433,13 +592,13 @@ impl<'a> Scanner<'a> {
 
     fn quoted(&mut self) -> Result<String, String> {
         // The opening quote is current.
-        self.chars.next();
+        self.take();
         let mut out = String::new();
-        while let Some(c) = self.chars.next() {
+        while let Some(c) = self.take() {
             match c {
                 '"' => return Ok(out),
                 '\\' => {
-                    if let Some(next) = self.chars.next() {
+                    if let Some(next) = self.take() {
                         out.push(next);
                     } else {
                         return Err("unterminated string".to_string());
@@ -457,7 +616,7 @@ impl<'a> Scanner<'a> {
     fn sql_chunk(&mut self) -> Result<String, String> {
         let mut out = String::new();
         let mut prev = '\0';
-        for c in self.chars.by_ref() {
+        while let Some(c) = self.take() {
             if c == ';' && prev == ';' {
                 out.pop();
                 return Ok(out.trim().to_string());
@@ -470,18 +629,23 @@ impl<'a> Scanner<'a> {
 }
 
 /// SQL carrying property keys. A key starting with sql, plus
-/// html, carries a raw chunk. Everything else is a token
+/// html and expression, carries a raw chunk. Everything else is a token
 /// value.
 fn is_sql_key(key: &str) -> bool {
-    key.starts_with("sql") || key == "html"
+    key.starts_with("sql") || key == "html" || key == "expression"
 }
 
+#[cfg(test)]
 fn parse_file(text: &str) -> Result<Vec<Item>, String> {
+    parse_tree(text)
+}
+
+fn parse_spanned(text: &str) -> Result<Vec<SpannedItem>, String> {
     let mut scanner = Scanner::new(text);
     parse_items(&mut scanner, true)
 }
 
-fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<Item>, String> {
+fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<SpannedItem>, String> {
     let mut items = Vec::new();
     loop {
         match scanner.peek_non_space() {
@@ -500,6 +664,7 @@ fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<Item>, String> {
             }
             Some(_) => {}
         }
+        let item_line = scanner.line;
         let key = scanner.bareword();
         if key.is_empty() {
             return Err("expected a name".to_string());
@@ -508,33 +673,37 @@ fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<Item>, String> {
             return Err(format!("expected : after {key}"));
         }
         scanner.take();
+        if is_sql_key(&key) {
+            let sql = scanner.sql_chunk()?;
+            items.push(SpannedItem::Prop(key, SpannedValue::Sql(sql), item_line));
+            continue;
+        }
         match scanner.peek_non_space() {
             Some('{') => {
                 scanner.take();
                 let children = parse_items(scanner, false)?;
-                items.push(Item::Block(key, None, children));
+                items.push(SpannedItem::Block(key, None, children, item_line));
             }
             Some('"') => {
                 let value = scanner.quoted()?;
                 if scanner.peek_non_space() == Some('{') {
                     scanner.take();
                     let children = parse_items(scanner, false)?;
-                    items.push(Item::Block(key, Some(value), children));
+                    items.push(SpannedItem::Block(key, Some(value), children, item_line));
                 } else {
-                    items.push(Item::Prop(key, Value::Single(value)));
+                    items.push(SpannedItem::Prop(
+                        key,
+                        SpannedValue::Single(value),
+                        item_line,
+                    ));
                 }
             }
             Some('[') => {
                 scanner.take();
                 let list = parse_list(scanner)?;
-                items.push(Item::Prop(key, Value::List(list)));
+                items.push(SpannedItem::Prop(key, SpannedValue::List(list), item_line));
             }
             Some(_) => {
-                if is_sql_key(&key) {
-                    let sql = scanner.sql_chunk()?;
-                    items.push(Item::Prop(key, Value::Sql(sql)));
-                    continue;
-                }
                 let word = scanner.bareword();
                 if word.is_empty() {
                     return Err(format!("expected a value after {key}:"));
@@ -542,9 +711,13 @@ fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<Item>, String> {
                 if scanner.peek_non_space() == Some('{') {
                     scanner.take();
                     let children = parse_items(scanner, false)?;
-                    items.push(Item::Block(key, Some(word), children));
+                    items.push(SpannedItem::Block(key, Some(word), children, item_line));
                 } else {
-                    items.push(Item::Prop(key, Value::Single(word)));
+                    items.push(SpannedItem::Prop(
+                        key,
+                        SpannedValue::Single(word),
+                        item_line,
+                    ));
                 }
             }
             None => return Err(format!("unexpected end of file after {key}:")),
@@ -571,7 +744,17 @@ fn parse_list(scanner: &mut Scanner) -> Result<Vec<String>, String> {
                 if word.is_empty() {
                     return Err("bad list entry".to_string());
                 }
-                out.push(word);
+                if scanner.peek_non_space() == Some(':') {
+                    scanner.take();
+                    let val = match scanner.peek_non_space() {
+                        Some('"') => scanner.quoted()?,
+                        Some(_) => scanner.bareword(),
+                        None => return Err("unterminated list".to_string()),
+                    };
+                    out.push(format!("{word}:{val}"));
+                } else {
+                    out.push(word);
+                }
             }
             None => return Err("unterminated list".to_string()),
         }

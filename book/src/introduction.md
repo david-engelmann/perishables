@@ -7,6 +7,8 @@
 
 `perishables` is a deterministic, point-in-time trust auditor for [Open Knowledge Format (OKF)](docs/DESIGN.md) bundles and [seven analytics semantic layers](docs/CROSS-ECOSYSTEM.md), implemented in safe Rust over `std` with **zero external runtime or build crates**.
 
+Verified documentation and BI metric definitions decay quietly while YAML, JSON, and LookML linters stay green. Try all six live failure scenarios in the [6-preset WASM Workbench](./playground.md).
+
 <p>
   <img src="docs/media/money-shot.gif" alt="perishables auditing lapsed verifications, sandboxed Python attestation mismatches, SHA-256 source drift, native LookML semantic errors, and all 21 reference corpus fixtures" width="860">
 </p>
@@ -33,7 +35,7 @@ Schema linters verify that YAML, JSON, or LookML parses structurally. `perishabl
 ## Chapters in This Book
 
 - **[Quickstart](./quickstart.md):** Install `perishables`, audit OKF bundles, grade semantic models, and configure GitHub Actions.
-- **[Interactive WASM Playground](./playground.md):** Scrub `--as-of` trust-decay timelines, test `SOURCE_DRIFT`, and grade LookML/dbt/Ossie models directly in WebAssembly.
+- **[Interactive WASM Workbench](./playground.md):** Six preloaded failure scenarios covering OKF silent tier decay, `SOURCE_DRIFT`, multi-file `.lkml`/`.lookml` projects, Snowflake verified queries, Apache OSI 0.3 scoping, and dbt `manifest.json` maps directly in WebAssembly.
 - **[CLI and Python SDK Reference](./cli-and-python.md):** Exit codes (`0`, `1`, `2`), `text` / `json` / `sarif` / `github` output schemas, and typed Python dataclasses.
 - **[OKF Trust Model](docs/DESIGN.md) & [Attested Computation](docs/ATTESTATION.md):** Normative rules for currency, tiers, supersession, provenance, and Python AST sandboxing.
 - **[Seven-Ecosystem Grading](docs/CROSS-ECOSYSTEM.md) & [Native LookML Reader](docs/LOOKML.md):** Vendor normalization rules, LookML lexer/parser scope, and `extends` / `include` resolution.

@@ -156,7 +156,7 @@ USAGE:
 perishables audit-osi - Audit an Apache Ossie model against its own declarations (.json or .yaml)
 
 USAGE:
-  perishables audit-osi <MODEL.JSON|MODEL.YAML> [--format text|json] [--output <PATH>]
+  perishables audit-osi <MODEL.JSON|MODEL.YAML> [--format text|json|sarif|github] [--output <PATH>]
 ",
         ),
         "grade-snowflake" => Some(
@@ -844,8 +844,12 @@ fn parse_epoch_or_timestamp(raw: &str) -> Option<i64> {
         .or_else(|| AuditClock::parse(trimmed).map(|c| c.epoch_seconds))
 }
 
+fn is_lookml_path(path: &str) -> bool {
+    path.ends_with(".lookml") || path.ends_with(".lkml")
+}
+
 fn detect_ecosystem_single(first: &str) -> Option<(&'static str, &'static str)> {
-    if first.ends_with(".lookml") {
+    if is_lookml_path(first) {
         return Some(("looker", "GRADE-LOOKER"));
     }
     if first.ends_with(".js") {
@@ -903,7 +907,7 @@ fn load_semantic_definition(
     ecosystem: &str,
     changed_at: Option<i64>,
 ) -> Result<Definition, ExitCode> {
-    let mut def: Definition = if ecosystem == "looker" && paths[0].ends_with(".lookml") {
+    let mut def: Definition = if ecosystem == "looker" && is_lookml_path(&paths[0]) {
         if paths.len() > 1 {
             let mut files = Vec::with_capacity(paths.len());
             for p in paths {
@@ -1052,7 +1056,7 @@ fn grade_unified(args: &[String]) -> ExitCode {
     let mut lookml_files: Vec<String> = Vec::new();
     let mut other_files: Vec<String> = Vec::new();
     for p in &paths {
-        if p.ends_with(".lookml") && explicit_eco.is_none_or(|(e, _)| e == "looker") {
+        if is_lookml_path(p) && explicit_eco.is_none_or(|(e, _)| e == "looker") {
             lookml_files.push(p.clone());
         } else {
             other_files.push(p.clone());
@@ -1158,11 +1162,12 @@ fn audit_osi_command(args: &[String]) -> ExitCode {
             let (flag, inline) = split_flag(arg);
             match flag {
                 "--format" => match take_flag_value(flag, inline, args, &mut i) {
-                    Ok(v) => match v.as_str() {
-                        "text" => format = OutputFormat::Text,
-                        "json" => format = OutputFormat::Json,
-                        _ => {
-                            eprintln!("unknown --format {v} for audit-osi (expected text or json)");
+                    Ok(v) => match OutputFormat::parse(&v) {
+                        Some(f) => format = f,
+                        None => {
+                            eprintln!(
+                                "unknown --format {v} for audit-osi (expected text, json, sarif, or github)"
+                            );
                             return ExitCode::from(2);
                         }
                     },
@@ -1212,7 +1217,7 @@ fn audit_osi_command(args: &[String]) -> ExitCode {
     };
     let findings = perishables_semantic::audit_osi(&model);
     let notes = perishables_semantic::osi_notes(&model);
-    let rendered = render_osi_audit(format, &model, &findings, &notes);
+    let rendered = render_osi_audit(format, path, &model, &findings, &notes);
     if let Err(c) = emit_report(&rendered, output.as_deref()) {
         return c;
     }
@@ -1284,7 +1289,7 @@ fn grade_ecosystem_inner(args: &[String], ecosystem: &str, tag: &str) -> ExitCod
         return ExitCode::from(2);
     }
 
-    let allow_multi = ecosystem == "looker" && paths.iter().all(|p| p.ends_with(".lookml"));
+    let allow_multi = ecosystem == "looker" && paths.iter().all(|p| is_lookml_path(p));
     if paths.len() > 1 && !allow_multi {
         eprintln!("unexpected positional argument {}", paths[1]);
         return ExitCode::from(2);

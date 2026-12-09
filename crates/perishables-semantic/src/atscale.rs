@@ -40,6 +40,8 @@ pub fn read_atscale_definition(text: &str) -> Result<Definition, String> {
                         description: opt_text_of(attr, "description"),
                         model: dim_name.clone(),
                         refs: Vec::new(),
+                        file: None,
+                        line: None,
                     });
                 }
             }
@@ -84,6 +86,9 @@ pub fn read_atscale_definition(text: &str) -> Result<Definition, String> {
                 kind: "hierarchy".to_string(),
                 measure_refs: Vec::new(),
                 metric_refs: refs,
+                model: None,
+                file: None,
+                line: None,
             });
         }
     }

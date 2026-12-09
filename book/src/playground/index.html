@@ -3,110 +3,213 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>perishables WASM Trust-Decay & Semantic Grader Playground</title>
+<title>perishables WASM Trust & Semantic Grader Workbench</title>
 <style>
-  :root { color-scheme: dark; --bg: #0d1117; --card: #161b22; --border: #30363d; --fg: #e6edf3; --muted: #8b949e; --ok: #34d399; --err: #f87171; }
+  :root { color-scheme: dark; --bg:#0d1117; --card:#161b22; --panel:#010409; --border:#30363d; --fg:#e6edf3; --muted:#8b949e; --ok:#34d399; --err:#f87171; --accent:#58a6ff; }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 18px; background: var(--bg); color: var(--fg); font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
-  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
-  h2 { margin: 0; font-size: 13px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  input, select, textarea, button { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: #010409; color: var(--fg); }
-  textarea { width: 100%; min-height: 112px; resize: vertical; }
-  button { background: #1f6feb; border-color: #388bfd; font-weight: 600; cursor: pointer; }
-  .mono { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
-  svg { width: 100%; height: auto; display: block; }
+  body { margin: 0; padding: 14px; background: var(--bg); color: var(--fg); font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .presets, .tabs, .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button, select, input { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.active { background: #1f6feb; border-color: #388bfd; font-weight: 700; }
+  button.danger { background: #6e1b1e; border-color: #f85149; }
+  button.fix { background: #19532b; border-color: #3fb950; }
+  .verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vbox { padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); }
+  .vbox .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .vbox .val { font: 700 13px ui-monospace, monospace; margin-top: 2px; }
+  .main { display: grid; grid-template-columns: 1.05fr 1fr; gap: 12px; }
+  @media (max-width: 820px) { .main, .verdicts { grid-template-columns: 1fr; } }
+  textarea { width: 100%; min-height: 250px; padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; tab-size: 2; }
+  .mono { font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 10px; max-height: 220px; overflow: auto; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; font: 11px ui-monospace, monospace; }
+  .pill { padding: 3px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
+  .svgbox { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px; overflow-x: auto; }
+  .svgbox svg { width: 100%; height: auto; display: block; }
+  .summary { color: var(--muted); font-size: 12px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="card">
-    <h2>1. Live OKF Point-in-Time Trust-Decay &amp; SHA-256 Drift Auditor (Rust WASM)</h2>
-    <div class="row">
-      <label>--as-of day <input id="daySlider" type="range" min="0" max="240" value="90" style="width:240px"></label>
-      <span id="asOfLabel" class="mono">2026-08-30</span>
-      <button id="driftBtn" type="button" disabled style="background:#b62324;border-color:#f85149">Modify orders.csv (Trigger SOURCE_DRIFT)</button>
-      <button id="resetCsvBtn" type="button" disabled style="background:#238636;border-color:#3fb950">Reset Clean CSV</button>
+    <div id="presetBar" class="presets"></div>
+    <div id="presetSummary" class="summary">Loading perishables-core &amp; perishables-semantic WASM...</div>
+    <div class="verdicts">
+      <div class="vbox"><div class="lbl">Conventional Linter (Syntax / YAML / LookML)</div><div id="linterStatus" class="val" style="color:var(--ok)">PASS</div></div>
+      <div class="vbox"><div class="lbl">perishables Rust Gate Verdict (WASM)</div><div id="gateStatus" class="val">Loading...</div></div>
     </div>
-    <div id="timelineSvg">Loading WASM...</div>
-    <div class="two">
-      <textarea id="csvIn">order_id,amount_cents
-1,12500
-2,7500
-</textarea>
-      <textarea id="churnIn">---
-id: metrics/churn
-type: Metric
-status: stable
-generated:
-  at: "2026-07-01T00:00:00Z"
-stale_after: "2027-01-15T00:00:00Z"
-verified:
-  - by: "human:analyst"
-    at: "2026-07-10T00:00:00Z"
----
-
-Monthly logo churn rate.
-</textarea>
+    <div id="okfControls" class="controls">
+      <label>--as-of <input id="daySlider" type="range" min="0" max="334" value="233" style="width:210px;vertical-align:middle"></label>
+      <span id="asOfLabel" style="font:700 12px ui-monospace,monospace">2026-11-20</span>
+      <button id="reverifyBtn" type="button" class="fix">Re-verify metrics/revenue @ --as-of</button>
+      <button id="tamperBtn" type="button" class="danger">Tamper CSV Byte</button>
+      <button id="refreshHashBtn" type="button" class="fix">refresh-hashes (Fix SHA-256)</button>
     </div>
-    <div id="auditFindings" class="mono"></div>
-  </div>
-  <div class="card">
-    <h2>2. Live Semantic-Layer Grader (perishables_semantic in WASM)</h2>
-    <div class="row">
-      <select id="eco">
-        <option value="lookml">lookml</option>
-        <option value="dbt">dbt</option>
-        <option value="ossie">ossie</option>
+    <div id="semControls" class="controls" style="display:none">
+      <label>Ecosystem <select id="ecoSelect">
+        <option value="lookml">lookml (multi-file project)</option>
         <option value="snowflake">snowflake</option>
+        <option value="osi">osi (Apache OSI 0.3 audit)</option>
+        <option value="dbt">dbt (manifest map &amp; array)</option>
+        <option value="ossie">ossie</option>
         <option value="cube">cube</option>
-      </select>
+        <option value="databricks">databricks</option>
+        <option value="atscale">atscale</option>
+        <option value="looker">looker</option>
+      </select></label>
+      <label>--changed-at <input id="changedAtInput" type="text" placeholder="YYYY-MM-DD (Snowflake)" style="width:170px"></label>
     </div>
-    <textarea id="semIn">view: orders {
-  dimension: amount { type: number sql: ${TABLE}.amount ;; }
-  measure: total_revenue { type: sum sql: ${amount} ;; }
-  measure: broken_ratio { type: number sql: ${total_revenue} / ${missing_count} ;; }
-}</textarea>
-    <div id="semOut" class="mono"></div>
+  </div>
+  <div class="main">
+    <div class="card">
+      <div id="fileTabs" class="tabs"></div>
+      <textarea id="fileEditor" spellcheck="false"></textarea>
+      <div id="metaPills" class="pills"></div>
+    </div>
+    <div class="card">
+      <div class="svgbox" id="svgPanel">Rendering...</div>
+      <div class="tabs" id="fmtTabs">
+        <button type="button" data-fmt="human" class="active">Human</button>
+        <button type="button" data-fmt="github">GitHub PR (::error)</button>
+        <button type="button" data-fmt="sarif">SARIF 2.1.0</button>
+        <button type="button" data-fmt="json">Raw JSON</button>
+      </div>
+      <div id="outputBox" class="mono"></div>
+    </div>
   </div>
 </div>
 <script type="module">
-  import init, { evaluate_bundle_at, grade_semantic_snippet } from "./pkg/perishables_playground.js";
-  const CLEAN_CSV = "order_id,amount_cents\n1,12500\n2,7500\n";
-  function dateFromOffset(days) {
-    const d = new Date(Date.UTC(2026, 5, 1 + Number(days)));
-    return d.toISOString().slice(0, 10);
+  import init, { get_presets_json, get_ecosystem_sample, evaluate_okf_playground, evaluate_semantic_playground } from "./pkg/perishables_playground.js";
+  const $ = (id) => document.getElementById(id);
+  let presets = [], active = null, files = [], activeIdx = 0, outFmt = "human", lastRes = null;
+
+  const offsetToDate = (d) => new Date(Date.UTC(2026, 3, 1 + Number(d))).toISOString().slice(0, 10);
+  const dateToOffset = (s) => Math.max(0, Math.min(334, Math.round((Date.parse(`${s}T00:00:00Z`) - Date.UTC(2026, 3, 1)) / 86400000)));
+
+  function renderPresetBar() {
+    $("presetBar").innerHTML = "";
+    for (const p of presets) {
+      const b = document.createElement("button");
+      b.textContent = p.title;
+      b.className = active && active.id === p.id ? "active" : "";
+      b.onclick = () => selectPreset(p);
+      $("presetBar").appendChild(b);
+    }
   }
-  function renderAudit() {
-    const day = dateFromOffset(document.getElementById("daySlider").value);
-    document.getElementById("asOfLabel").textContent = day;
-    const r = JSON.parse(evaluate_bundle_at(day, document.getElementById("csvIn").value, document.getElementById("churnIn").value));
-    const el = document.getElementById("auditFindings");
-    if (!r.ok) { el.style.color = "var(--err)"; el.textContent = r.error; return; }
-    document.getElementById("timelineSvg").innerHTML = r.svg;
-    el.style.color = r.finding_count === 0 ? "var(--ok)" : "var(--err)";
-    el.textContent = r.finding_count === 0 ? `PASS at ${r.as_of}: 0 findings` : r.findings.map((f) => `[${f.code}] ${f.concept}: ${f.detail}`).join("\n");
+
+  function renderFileTabs() {
+    $("fileTabs").innerHTML = "";
+    files.forEach((f, idx) => {
+      const b = document.createElement("button");
+      b.textContent = f.path;
+      b.className = idx === activeIdx ? "active" : "";
+      b.onclick = () => { activeIdx = idx; $("fileEditor").value = files[idx].content; renderFileTabs(); };
+      $("fileTabs").appendChild(b);
+    });
+    $("fileEditor").value = files[activeIdx] ? files[activeIdx].content : "";
   }
-  function renderSem() {
-    const r = JSON.parse(grade_semantic_snippet(document.getElementById("eco").value, document.getElementById("semIn").value));
-    const el = document.getElementById("semOut");
-    if (!r.ok) { el.style.color = "var(--err)"; el.textContent = r.error; return; }
-    el.style.color = r.finding_count === 0 ? "var(--ok)" : "var(--err)";
-    el.textContent = `measures=${r.measures} dimensions=${r.dimensions} metrics=${r.metrics} findings=${r.finding_count}\n` +
-      r.findings.map((f) => `[${f.code}] ${f.item}: ${f.detail}`).join("\n");
+
+  function selectPreset(p) {
+    active = p;
+    files = p.files.map((x) => ({ ...x }));
+    activeIdx = 0;
+    $("presetSummary").textContent = p.summary;
+    $("linterStatus").textContent = p.linter_status;
+    $("okfControls").style.display = p.mode === "okf" ? "flex" : "none";
+    $("semControls").style.display = p.mode === "semantic" ? "flex" : "none";
+    if (p.mode === "okf") {
+      $("daySlider").value = dateToOffset(p.as_of || "2026-11-20");
+      $("asOfLabel").textContent = offsetToDate($("daySlider").value);
+    } else {
+      $("ecoSelect").value = p.ecosystem;
+      $("changedAtInput").value = p.changed_at || "";
+    }
+    renderPresetBar();
+    renderFileTabs();
+    evaluate();
   }
+
+  function renderOutputText() {
+    if (!lastRes || !lastRes.ok) { $("outputBox").textContent = lastRes ? lastRes.error : ""; return; }
+    if (outFmt === "json") $("outputBox").textContent = JSON.stringify(lastRes, null, 2);
+    else if (outFmt === "sarif") $("outputBox").textContent = JSON.stringify(JSON.parse(lastRes.outputs.sarif), null, 2);
+    else $("outputBox").textContent = lastRes.outputs[outFmt] || "";
+  }
+
+  function evaluate() {
+    if (!active) return;
+    const payload = JSON.stringify(files);
+    if (active.mode === "okf") {
+      const asOf = offsetToDate($("daySlider").value);
+      $("asOfLabel").textContent = asOf;
+      lastRes = JSON.parse(evaluate_okf_playground(asOf, payload));
+    } else {
+      lastRes = JSON.parse(evaluate_semantic_playground($("ecoSelect").value, payload, $("changedAtInput").value));
+    }
+    const gate = $("gateStatus");
+    if (!lastRes.ok) {
+      gate.style.color = "var(--err)";
+      gate.textContent = `PARSE ERROR (exit 2): ${lastRes.error}`;
+      $("svgPanel").textContent = lastRes.error;
+    } else {
+      const n = lastRes.finding_count;
+      gate.style.color = n === 0 ? "var(--ok)" : "var(--err)";
+      gate.textContent = n === 0 ? "PASS (exit 0 - 0 findings)" : `FAIL (exit 1 - ${n} finding${n === 1 ? "" : "s"})`;
+      $("svgPanel").innerHTML = lastRes.svg;
+    }
+    const pills = [];
+    if (lastRes.tiers) for (const t of lastRes.tiers) pills.push(`<span class="pill">${t.id}: raw=${t.raw} -> actual=${t.recomputed}</span>`);
+    if (lastRes.source_hashes) for (const h of lastRes.source_hashes) pills.push(`<span class="pill">${h.path}: ${h.sha256.slice(0, 12)}...</span>`);
+    if (lastRes.measures !== undefined) pills.push(`<span class="pill">measures=${lastRes.measures} dims=${lastRes.dimensions} metrics=${lastRes.metrics}</span>`);
+    $("metaPills").innerHTML = pills.join("");
+    renderOutputText();
+  }
+
   init().then(() => {
-    for (const id of ["driftBtn", "resetCsvBtn"]) document.getElementById(id).disabled = false;
-    for (const id of ["daySlider", "csvIn", "churnIn"]) document.getElementById(id).addEventListener("input", renderAudit);
-    document.getElementById("driftBtn").addEventListener("click", () => { document.getElementById("csvIn").value = "order_id,amount_cents\n1,99999\n"; renderAudit(); });
-    document.getElementById("resetCsvBtn").addEventListener("click", () => { document.getElementById("csvIn").value = CLEAN_CSV; renderAudit(); });
-    for (const id of ["eco", "semIn"]) document.getElementById(id).addEventListener("input", renderSem);
-    renderAudit();
-    renderSem();
-  }).catch((err) => { document.getElementById("timelineSvg").textContent = String(err); });
+    presets = JSON.parse(get_presets_json());
+    $("fileEditor").addEventListener("input", () => { if (files[activeIdx]) { files[activeIdx].content = $("fileEditor").value; evaluate(); } });
+    $("daySlider").addEventListener("input", evaluate);
+    $("changedAtInput").addEventListener("input", evaluate);
+    $("ecoSelect").addEventListener("change", () => {
+      files = JSON.parse(get_ecosystem_sample($("ecoSelect").value));
+      activeIdx = 0;
+      $("linterStatus").textContent = `${$("ecoSelect").value} syntax/schema check: PASS`;
+      $("presetSummary").textContent = `Grading live ${$("ecoSelect").value} definition directly inside perishables-semantic WASM.`;
+      renderFileTabs();
+      evaluate();
+    });
+    $("reverifyBtn").onclick = () => {
+      const asOf = offsetToDate($("daySlider").value);
+      for (const f of files) if (f.path.endsWith(".md")) f.content = f.content.replace(/(by: "[^"]+"\n\s+at: )"\d{4}-\d{2}-\d{2}T[^"]+"/g, `$1"${asOf}T00:00:00Z"`);
+      if (files[activeIdx]) $("fileEditor").value = files[activeIdx].content;
+      evaluate();
+    };
+    $("tamperBtn").onclick = () => {
+      const csv = files.find((f) => f.path.endsWith(".csv"));
+      if (csv) csv.content = csv.content.trimEnd() + "\n999,tampered\n";
+      renderFileTabs();
+      evaluate();
+    };
+    $("refreshHashBtn").onclick = () => {
+      evaluate();
+      if (!lastRes || !lastRes.source_hashes) return;
+      for (const h of lastRes.source_hashes) {
+        for (const f of files) if (f.path.endsWith(".md")) f.content = f.content.replace(/sha256: [0-9a-f]{64}/, `sha256: ${h.sha256}`);
+      }
+      renderFileTabs();
+      evaluate();
+    };
+    for (const b of $("fmtTabs").querySelectorAll("button")) {
+      b.onclick = () => {
+        outFmt = b.dataset.fmt;
+        for (const x of $("fmtTabs").querySelectorAll("button")) x.classList.toggle("active", x === b);
+        renderOutputText();
+      };
+    }
+    selectPreset(presets[0]);
+  }).catch((e) => { $("presetSummary").textContent = String(e); });
 </script>
 </body>
 </html>

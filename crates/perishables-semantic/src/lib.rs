@@ -86,6 +86,10 @@ pub struct Dimension {
     /// dimension SQL is the one form in the programme that
     /// does. Empty everywhere else.
     pub refs: Vec<String>,
+    /// Optional source file path for this declaration.
+    pub file: Option<String>,
+    /// Optional 1-based source line number for this declaration.
+    pub line: Option<u32>,
 }
 
 /// One metric and the measures or upstream metrics it references.
@@ -103,6 +107,12 @@ pub struct Metric {
     pub measure_refs: Vec<String>,
     /// Upstream metric or hierarchy attribute names referenced by this metric.
     pub metric_refs: Vec<String>,
+    /// Optional parent model, dataset, cube, or view name when scoped.
+    pub model: Option<String>,
+    /// Optional source file path for this declaration.
+    pub file: Option<String>,
+    /// Optional 1-based source line number for this declaration.
+    pub line: Option<u32>,
 }
 
 /// One alias claim recorded as a synonym on an item.
@@ -134,6 +144,10 @@ pub struct Relationship {
     pub left_table: String,
     /// Right-hand table, model, cube, or view name.
     pub right_table: String,
+    /// Optional source file path for this declaration.
+    pub file: Option<String>,
+    /// Optional 1-based source line number for this declaration.
+    pub line: Option<u32>,
 }
 
 /// One stored ground-truth question and expected SQL pair.
@@ -229,6 +243,10 @@ pub struct Finding {
     pub item: String,
     /// Human-readable statement of the defect.
     pub detail: String,
+    /// Optional source file path where the defect originated.
+    pub file: Option<String>,
+    /// Optional 1-based line number where the defect originated.
+    pub line: Option<u32>,
 }
 
 /// One informational coverage or orphan observation that does not trip the gate.
@@ -240,52 +258,68 @@ pub struct Note {
     pub text: String,
 }
 
+fn json_entries(value: Option<&Json>) -> Vec<&Json> {
+    match value {
+        Some(Json::List(list)) => list.iter().collect(),
+        Some(Json::Map(map)) => map.iter().map(|(_, v)| v).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Parse dbt semantic manifest JSON (`semantic_manifest.json` or `manifest.json`) into [`Definition`].
 pub fn read_definition(text: &str) -> Result<Definition, String> {
     let root = json::parse(text)?;
     let mut def = Definition::default();
-    if let Some(models) = root.get("semantic_models").and_then(Json::as_list) {
-        for model in models {
-            let model_name = text_of(model, "name");
-            def.model_names.push(model_name.clone());
-            if let Some(measures) = model.get("measures").and_then(Json::as_list) {
-                for m in measures {
-                    def.measures.push(Measure {
-                        name: text_of(m, "name"),
-                        label: opt_text_of(m, "label"),
-                        description: opt_text_of(m, "description"),
-                        model: model_name.clone(),
-                    });
-                }
+    for model in json_entries(root.get("semantic_models")) {
+        let model_name = text_of(model, "name");
+        if model_name.is_empty() {
+            continue;
+        }
+        def.model_names.push(model_name.clone());
+        if let Some(measures) = model.get("measures").and_then(Json::as_list) {
+            for m in measures {
+                def.measures.push(Measure {
+                    name: text_of(m, "name"),
+                    label: opt_text_of(m, "label"),
+                    description: opt_text_of(m, "description"),
+                    model: model_name.clone(),
+                });
             }
-            if let Some(dims) = model.get("dimensions").and_then(Json::as_list) {
-                for d in dims {
-                    def.dimensions.push(Dimension {
-                        name: text_of(d, "name"),
-                        label: opt_text_of(d, "label"),
-                        description: opt_text_of(d, "description"),
-                        model: model_name.clone(),
-                        refs: Vec::new(),
-                    });
-                }
+        }
+        if let Some(dims) = model.get("dimensions").and_then(Json::as_list) {
+            for d in dims {
+                def.dimensions.push(Dimension {
+                    name: text_of(d, "name"),
+                    label: opt_text_of(d, "label"),
+                    description: opt_text_of(d, "description"),
+                    model: model_name.clone(),
+                    refs: Vec::new(),
+                    file: None,
+                    line: None,
+                });
             }
         }
     }
-    if let Some(metrics) = root.get("metrics").and_then(Json::as_list) {
-        for m in metrics {
-            let mut metric = Metric {
-                name: text_of(m, "name"),
-                label: opt_text_of(m, "label"),
-                description: opt_text_of(m, "description"),
-                kind: text_of(m, "type"),
-                measure_refs: Vec::new(),
-                metric_refs: Vec::new(),
-            };
-            if let Some(params) = m.get("type_params") {
-                collect_refs(params, &mut metric);
-            }
-            def.metrics.push(metric);
+    for m in json_entries(root.get("metrics")) {
+        let metric_name = text_of(m, "name");
+        if metric_name.is_empty() {
+            continue;
         }
+        let mut metric = Metric {
+            name: metric_name,
+            label: opt_text_of(m, "label"),
+            description: opt_text_of(m, "description"),
+            kind: text_of(m, "type"),
+            measure_refs: Vec::new(),
+            metric_refs: Vec::new(),
+            model: None,
+            file: None,
+            line: None,
+        };
+        if let Some(params) = m.get("type_params") {
+            collect_refs(params, &mut metric);
+        }
+        def.metrics.push(metric);
     }
     Ok(def)
 }
@@ -326,19 +360,35 @@ fn collect_refs(params: &Json, metric: &mut Metric) {
     {
         metric.measure_refs.push(name);
     }
+    if let Some(cum) = params.get("cumulative_type_params")
+        && let Some(measure) = cum.get("measure")
+        && let Some(name) = ref_name(measure)
+    {
+        metric.measure_refs.push(name);
+    }
+    if let Some(conv) = params.get("conversion_type_params") {
+        for key in ["base_measure", "conversion_measure"] {
+            if let Some(measure) = conv.get(key)
+                && let Some(name) = ref_name(measure)
+            {
+                metric.measure_refs.push(name);
+            }
+        }
+    }
     for side in ["numerator", "denominator"] {
         if let Some(part) = params.get(side) {
             if let Some(measure) = part.get("measure")
                 && let Some(name) = ref_name(measure)
             {
                 metric.measure_refs.push(name);
-            }
-            if let Some(list) = part.get("metrics").and_then(Json::as_list) {
+            } else if let Some(list) = part.get("metrics").and_then(Json::as_list) {
                 for entry in list {
                     if let Some(name) = ref_name(entry) {
                         metric.metric_refs.push(name);
                     }
                 }
+            } else if let Some(name) = ref_name(part) {
+                metric.metric_refs.push(name);
             }
         }
     }
@@ -371,9 +421,16 @@ pub fn check_dangling(def: &Definition) -> Vec<Finding> {
     let attributes: BTreeSet<&str> = def.attributes.iter().map(String::as_str).collect();
     let mut findings = Vec::new();
     for dimension in &def.dimensions {
+        let model_prefix = (!dimension.model.is_empty()).then(|| format!("{}.", dimension.model));
+        let model_scoped = model_prefix
+            .as_deref()
+            .is_some_and(|pfx| def.qualified_fields.iter().any(|q| q.starts_with(pfx)));
         for r in &dimension.refs {
             let resolves = if r.contains('.') {
                 qualified.contains(r.as_str())
+            } else if model_scoped {
+                let target = format!("{}.{r}", dimension.model);
+                qualified.contains(target.as_str())
             } else {
                 measure_names.contains(r.as_str()) || dimension_names.contains(r.as_str())
             };
@@ -385,6 +442,8 @@ pub fn check_dangling(def: &Definition) -> Vec<Finding> {
                         "dimension {} references field {r}, which does not exist",
                         dimension.name
                     ),
+                    file: dimension.file.clone(),
+                    line: dimension.line,
                 });
             }
         }
@@ -393,8 +452,13 @@ pub fn check_dangling(def: &Definition) -> Vec<Finding> {
         for r in &metric.measure_refs {
             let resolves = if r.contains('.') {
                 qualified.contains(r.as_str())
+            } else if let Some(model) = metric.model.as_deref() {
+                let target = format!("{model}.{r}");
+                qualified.contains(target.as_str())
             } else {
-                measure_names.contains(r.as_str()) || dimension_names.contains(r.as_str())
+                measure_names.contains(r.as_str())
+                    || dimension_names.contains(r.as_str())
+                    || metric_names.contains(r.as_str())
             };
             if !resolves {
                 findings.push(Finding {
@@ -404,6 +468,8 @@ pub fn check_dangling(def: &Definition) -> Vec<Finding> {
                         "metric {} is built on measure {r}, which does not exist",
                         metric.name
                     ),
+                    file: metric.file.clone(),
+                    line: metric.line,
                 });
             }
         }
@@ -421,6 +487,8 @@ pub fn check_dangling(def: &Definition) -> Vec<Finding> {
                         "metric {} references {kind} {r}, which does not exist",
                         metric.name
                     ),
+                    file: metric.file.clone(),
+                    line: metric.line,
                 });
             }
         }
@@ -430,44 +498,92 @@ pub fn check_dangling(def: &Definition) -> Vec<Finding> {
 }
 
 /// Check case-insensitive display-name and synonym collisions across items.
+///
+/// Global checks apply to metrics, measures, aliases/synonyms, and dimensions with
+/// explicit display labels; bare unlabeled dimensions are scoped per parent model
+/// so distinct tables sharing `id` or `created_at` do not collide.
 pub fn check_collisions(def: &Definition) -> Vec<Finding> {
-    let mut claims: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut claim = |display: &str, owner: String| {
+    struct ClaimSite {
+        owner: String,
+        file: Option<String>,
+        line: Option<u32>,
+    }
+    let mut claims: BTreeMap<String, Vec<ClaimSite>> = BTreeMap::new();
+    let mut model_claims: BTreeMap<(String, String), Vec<ClaimSite>> = BTreeMap::new();
+    let mut add_global = |display: &str, owner: String, file: Option<String>, line: Option<u32>| {
         claims
             .entry(display.to_lowercase())
             .or_default()
-            .push(owner);
+            .push(ClaimSite { owner, file, line });
     };
     for m in &def.metrics {
-        claim(
+        add_global(
             m.label.as_deref().unwrap_or(&m.name),
             format!("metric {}", m.name),
+            m.file.clone(),
+            m.line,
         );
     }
     for m in &def.measures {
-        claim(
+        add_global(
             m.label.as_deref().unwrap_or(&m.name),
             format!("measure {}", m.name),
+            None,
+            None,
         );
     }
     for d in &def.dimensions {
-        claim(
-            d.label.as_deref().unwrap_or(&d.name),
-            format!("dimension {}", d.name),
-        );
+        if let Some(label) = d.label.as_deref() {
+            add_global(
+                label,
+                format!("dimension {}", d.name),
+                d.file.clone(),
+                d.line,
+            );
+        } else {
+            model_claims
+                .entry((d.model.to_lowercase(), d.name.to_lowercase()))
+                .or_default()
+                .push(ClaimSite {
+                    owner: format!("dimension {}.{}", d.model, d.name),
+                    file: d.file.clone(),
+                    line: d.line,
+                });
+        }
     }
     for a in &def.aliases {
-        claim(&a.term, a.owner.clone());
+        add_global(&a.term, a.owner.clone(), None, None);
     }
     let mut findings = Vec::new();
-    for (display, mut owners) in claims {
-        owners.sort();
-        owners.dedup();
-        if owners.len() > 1 {
+    for (display, mut sites) in claims {
+        sites.sort_by(|a, b| a.owner.cmp(&b.owner));
+        sites.dedup_by(|a, b| a.owner == b.owner);
+        if sites.len() > 1 {
+            let owners: Vec<&str> = sites.iter().map(|s| s.owner.as_str()).collect();
+            let first_loc = sites.iter().find(|s| s.file.is_some() || s.line.is_some());
             findings.push(Finding {
                 code: Code::NameCollision,
                 item: display.clone(),
                 detail: format!("the name {display} is claimed by {}", owners.join(", ")),
+                file: first_loc.and_then(|s| s.file.clone()),
+                line: first_loc.and_then(|s| s.line),
+            });
+        }
+    }
+    for ((_model, name), mut sites) in model_claims {
+        sites.sort_by(|a, b| a.owner.cmp(&b.owner));
+        sites.dedup_by(|a, b| a.owner == b.owner);
+        if sites.len() > 1 {
+            let owners: Vec<&str> = sites.iter().map(|s| s.owner.as_str()).collect();
+            findings.push(Finding {
+                code: Code::NameCollision,
+                item: name.clone(),
+                detail: format!(
+                    "the name {name} is claimed multiple times ({})",
+                    owners.join(", ")
+                ),
+                file: sites[0].file.clone(),
+                line: sites[0].line,
             });
         }
     }
@@ -495,6 +611,8 @@ pub fn check_currency(def: &Definition) -> Vec<Finding> {
                         "verified query {} was verified at {verified_iso}, before the definition last changed at {changed_iso}",
                         v.item
                     ),
+                    file: None,
+                    line: None,
                 });
             }
         }
@@ -516,6 +634,8 @@ pub fn check_relationships(def: &Definition) -> Vec<Finding> {
                         "relationship {} names {side} table {table}, which the definition does not carry",
                         r.name
                     ),
+                    file: r.file.clone(),
+                    line: r.line,
                 });
             }
         }
@@ -542,7 +662,9 @@ pub fn check_join_paths(def: &Definition) -> Vec<Finding> {
         neighbors.dedup();
     }
     let mut findings = Vec::new();
+    type PairLocs<'a> = BTreeMap<(&'a str, &'a str), (Option<String>, Option<u32>)>;
     let mut pairs: Vec<(&str, &str)> = Vec::new();
+    let mut pair_locs: PairLocs<'_> = BTreeMap::new();
     for r in &def.relationships {
         let (a, b) = if r.left_table <= r.right_table {
             (r.left_table.as_str(), r.right_table.as_str())
@@ -551,17 +673,21 @@ pub fn check_join_paths(def: &Definition) -> Vec<Finding> {
         };
         if !pairs.contains(&(a, b)) {
             pairs.push((a, b));
+            pair_locs.insert((a, b), (r.file.clone(), r.line));
         }
     }
     pairs.sort();
     for (a, b) in pairs {
         if let Some(route) = alternative_route(&adjacency, a, b) {
+            let (file, line) = pair_locs.get(&(a, b)).cloned().unwrap_or((None, None));
             findings.push(Finding {
                 code: Code::AmbiguousJoinPath,
                 item: format!("{a}/{b}"),
                 detail: format!(
                     "models {a} and {b} connect directly and again through {route}, routes that aggregate at different grains"
                 ),
+                file,
+                line,
             });
         }
     }
@@ -602,6 +728,8 @@ pub fn check_ground_truth(def: &Definition) -> Vec<Finding> {
                     "benchmark {} stores a question or an answer that is empty, so no run could grade it",
                     pair.item
                 ),
+                file: None,
+                line: None,
             });
         }
     }
@@ -794,5 +922,7 @@ fn sort_findings(findings: &mut [Finding]) {
             .cmp(b.code.label())
             .then(a.item.cmp(&b.item))
             .then(a.detail.cmp(&b.detail))
+            .then(a.file.cmp(&b.file))
+            .then(a.line.cmp(&b.line))
     });
 }

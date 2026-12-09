@@ -415,6 +415,7 @@ pub fn findings_from_reports(reports: &[ComputationReport]) -> Vec<Finding> {
             | Verdict::NotExecutableInProfile(reason)
             | Verdict::ExecutionFailed(reason)
             | Verdict::NonDeterministicProfile(reason)
+            | Verdict::Skipped(reason)
                 if report.claimed.is_some() =>
             {
                 findings.push(Finding {
@@ -475,24 +476,16 @@ fn build_runner_script(bound: &str, memory_bytes: u64) -> String {
         r#"import ast
 import sys
 
-_PERISHABLES_BLOCKED_MODULES = frozenset({{
-    "asyncio", "atexit", "builtins", "code", "codeop", "ctypes", "datetime",
-    "dbm", "fcntl", "ftplib", "gc", "http", "imaplib", "importlib", "inspect",
-    "io", "marshal", "multiprocessing", "nt", "os", "pathlib", "pickle",
-    "pkgutil", "platform", "poplib", "posix", "pty", "random", "requests",
-    "resource", "runpy", "shelve", "shutil", "signal", "site", "smtplib",
-    "socket", "sqlite3", "ssl", "subprocess", "sys", "sysconfig", "telnetlib",
-    "tempfile", "threading", "time", "urllib", "webbrowser", "winreg",
-    "zipimport",
+_PERISHABLES_ALLOWED_MODULES = frozenset({{
+    "math", "decimal", "fractions", "statistics", "itertools",
+    "functools", "collections", "operator", "re", "json",
+    "string", "bisect", "heapq",
 }})
 
 _PERISHABLES_BLOCKED_BUILTINS = frozenset({{
-    "__import__", "breakpoint", "compile", "eval", "exec", "input", "open",
-}})
-
-_PERISHABLES_BLOCKED_ATTRS = frozenset({{
-    "__builtins__", "__globals__", "__import__", "__loader__", "__spec__",
-    "__subclasses__",
+    "__import__", "breakpoint", "compile", "delattr", "dir",
+    "eval", "exec", "getattr", "globals", "input", "locals",
+    "memoryview", "object", "open", "setattr", "super", "type", "vars",
 }})
 
 def _perishables_screen(tree):
@@ -500,13 +493,13 @@ def _perishables_screen(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 root = alias.name.split(".")[0]
-                if root in _PERISHABLES_BLOCKED_MODULES:
+                if root not in _PERISHABLES_ALLOWED_MODULES:
                     return f"import {{alias.name}}"
         elif isinstance(node, ast.ImportFrom):
             if (node.level or 0) > 0:
                 return "relative import"
             root = (node.module or "").split(".")[0]
-            if root in _PERISHABLES_BLOCKED_MODULES:
+            if root not in _PERISHABLES_ALLOWED_MODULES:
                 return f"from {{node.module}} import ..."
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _PERISHABLES_BLOCKED_BUILTINS:
@@ -515,9 +508,70 @@ def _perishables_screen(tree):
             if isinstance(node.ctx, ast.Load) and node.id in _PERISHABLES_BLOCKED_BUILTINS:
                 return node.id
         elif isinstance(node, ast.Attribute):
-            if node.attr in _PERISHABLES_BLOCKED_ATTRS:
+            if node.attr.startswith("__"):
                 return node.attr
     return None
+
+def _perishables_safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+    root = str(name).split(".")[0]
+    if level != 0 or root not in _PERISHABLES_ALLOWED_MODULES:
+        raise ImportError(f"module {{name}} is outside the deterministic allowlist")
+    return __import__(name, globals, locals, fromlist, level)
+
+_PERISHABLES_SAFE_BUILTINS = {{
+    "abs": abs,
+    "all": all,
+    "any": any,
+    "ascii": ascii,
+    "bin": bin,
+    "bool": bool,
+    "bytes": bytes,
+    "callable": callable,
+    "chr": chr,
+    "complex": complex,
+    "dict": dict,
+    "divmod": divmod,
+    "enumerate": enumerate,
+    "filter": filter,
+    "float": float,
+    "format": format,
+    "frozenset": frozenset,
+    "hasattr": hasattr,
+    "hash": hash,
+    "hex": hex,
+    "int": int,
+    "isinstance": isinstance,
+    "issubclass": issubclass,
+    "iter": iter,
+    "len": len,
+    "list": list,
+    "map": map,
+    "max": max,
+    "min": min,
+    "next": next,
+    "oct": oct,
+    "ord": ord,
+    "pow": pow,
+    "print": print,
+    "range": range,
+    "repr": repr,
+    "reversed": reversed,
+    "round": round,
+    "set": set,
+    "slice": slice,
+    "sorted": sorted,
+    "str": str,
+    "sum": sum,
+    "tuple": tuple,
+    "zip": zip,
+    "Exception": Exception,
+    "ValueError": ValueError,
+    "TypeError": TypeError,
+    "KeyError": KeyError,
+    "IndexError": IndexError,
+    "ZeroDivisionError": ZeroDivisionError,
+    "__import__": _perishables_safe_import,
+}}
 
 def _perishables_limit_memory(limit_bytes):
     try:
@@ -549,8 +603,8 @@ if _perishables_violation is not None:
     sys.exit({NON_DETERMINISTIC_EXIT_CODE})
 
 _perishables_limit_memory({memory_bytes})
-_perishables_ns = {{"__name__": "__computation__"}}
-exec(compile(_perishables_tree, "<computation>", "exec"), _perishables_ns)
+_perishables_ns = {{"__name__": "__computation__", "__builtins__": _PERISHABLES_SAFE_BUILTINS}}
+exec(compile(_perishables_tree, "<computation>", "exec"), _perishables_ns, _perishables_ns)
 if "result" not in _perishables_ns:
     sys.stderr.write("NameError: computation did not assign result\n")
     sys.exit(1)

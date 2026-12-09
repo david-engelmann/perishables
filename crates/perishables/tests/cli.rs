@@ -194,10 +194,26 @@ fn audit_is_byte_identical_and_supports_no_exec_timing_and_output_formats() {
     assert_eq!(fail_timing.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&fail_timing.stdout).contains("elapsed_ms="));
 
-    // --no-exec skips Python execution and reports SKIPPED.
+    // --no-exec skips Python execution, reports SKIPPED, and fails closed
+    // with UNATTESTED_CLAIM (exit 1) when the concept claims an attested value.
     let skipped = run_cli(&["audit", mismatch_s, "--as-of=2026-11-20", "--no-exec"]);
-    assert_eq!(skipped.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&skipped.stdout).contains("SKIPPED"));
+    assert_eq!(skipped.status.code(), Some(1));
+    let skipped_out = String::from_utf8_lossy(&skipped.stdout);
+    assert!(skipped_out.contains("SKIPPED"), "got: {skipped_out}");
+    assert!(
+        skipped_out.contains("UNATTESTED_CLAIM"),
+        "got: {skipped_out}"
+    );
+
+    // Bundles with zero attested claims pass cleanly under --no-exec.
+    let clean_bundle = corpus_fixture("clean-team-verified");
+    let clean_no_exec = run_cli(&[
+        "audit",
+        clean_bundle.to_str().unwrap(),
+        "--as-of=2026-11-20",
+        "--no-exec",
+    ]);
+    assert_eq!(clean_no_exec.status.code(), Some(0));
 
     // JSON, SARIF, GitHub formats + --output file outside bundle.
     let lapsed = corpus_fixture("t1-lapsed");
@@ -254,6 +270,16 @@ fn audit_osi_command_enforces_its_gate() {
 
     let missing = run_cli(&["audit-osi", "no-such-model.yaml"]);
     assert_eq!(missing.status.code(), Some(2));
+
+    let scope_sarif = run_cli(&["audit-osi", scope.to_str().unwrap(), "--format", "sarif"]);
+    assert_eq!(scope_sarif.status.code(), Some(1));
+    let scope_sarif_text = String::from_utf8_lossy(&scope_sarif.stdout);
+    assert!(scope_sarif_text.contains("\"version\": \"2.1.0\""));
+    assert!(scope_sarif_text.contains("\"ruleId\": \"METRIC_SCOPE_VIOLATION\""));
+
+    let scope_gh = run_cli(&["audit-osi", scope.to_str().unwrap(), "--format", "github"]);
+    assert_eq!(scope_gh.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&scope_gh.stdout).contains("::error file="));
 }
 
 #[test]
@@ -335,7 +361,7 @@ fn audit_attest_flags_emit_statements_and_envelopes() {
     assert!(!stdout_text.contains("\"result\": \"FAIL\""));
 
     // With --no-exec the computation still binds, so its statement
-    // is emitted and honestly carries the SKIPPED verdict.
+    // is emitted with SKIPPED, and the attested claim fails closed (exit 1).
     let skipped = run_cli(&[
         "audit",
         mismatch_s,
@@ -343,8 +369,9 @@ fn audit_attest_flags_emit_statements_and_envelopes() {
         "--no-exec",
         "--attest",
     ]);
-    assert_eq!(skipped.status.code(), Some(0));
+    assert_eq!(skipped.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&skipped.stdout).contains("\"verdict\": \"SKIPPED\""));
+    assert!(String::from_utf8_lossy(&skipped.stdout).contains("UNATTESTED_CLAIM"));
 }
 
 #[test]
@@ -521,9 +548,30 @@ fn all_seven_semantic_ecosystems_and_unified_grade_work_end_to_end() {
         p_customers.to_str().unwrap(),
         p_extended.to_str().unwrap(),
         p_sales.to_str().unwrap(),
+        "--format=github",
     ]);
     assert_eq!(proj_out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&proj_out.stdout).contains("ghost_to_missing_view"));
+    let proj_gh = String::from_utf8_lossy(&proj_out.stdout);
+    assert!(proj_gh.contains("ghost_to_missing_view"), "got: {proj_gh}");
+    assert!(
+        proj_gh.contains("extended.view.lookml,line="),
+        "expected exact extended.view.lookml + line in github annotation: {proj_gh}"
+    );
+
+    let proj_sarif = run_cli(&[
+        "grade-looker",
+        p_orders.to_str().unwrap(),
+        p_customers.to_str().unwrap(),
+        p_extended.to_str().unwrap(),
+        p_sales.to_str().unwrap(),
+        "--format=sarif",
+    ]);
+    assert_eq!(proj_sarif.status.code(), Some(1));
+    let proj_sarif_text = String::from_utf8_lossy(&proj_sarif.stdout);
+    assert!(
+        proj_sarif_text.contains("\"startLine\": 12"),
+        "expected SARIF startLine 12: {proj_sarif_text}"
+    );
 
     // Multi-file non-LookML batch via unified `perishables grade <FILE>...`.
     let multi_clean = run_cli(&[
@@ -581,5 +629,56 @@ fn init_and_refresh_hashes_roundtrip() {
     let check_repaired = run_cli(&["refresh-hashes", root_str, "--check"]);
     assert_eq!(check_repaired.status.code(), Some(0));
 
+    // 4. Execution allowlist blocks stdlib escape hatches (`import _io` and `getattr`).
+    let escape_root = temp_path("ast-escape");
+    let _ = std::fs::remove_dir_all(&escape_root);
+    std::fs::create_dir_all(escape_root.join("concepts")).expect("mkdir concepts");
+    std::fs::write(
+        escape_root.join("index.md"),
+        "---\nokf_version: \"0.3\"\n---\n",
+    )
+    .expect("write index");
+    std::fs::write(
+        escape_root.join("concepts/bypass.md"),
+        "---\ntype: Attested Computation\nruntime: python\nclaimed_result: \"7\"\nverified:\n  by: human:alice\n  at: 2026-12-01T00:00:00Z\n---\n\n```python\nimport _io\nresult = 7\n```\n",
+    )
+    .expect("write bypass concept");
+    let bypass_out = run_cli(&[
+        "audit",
+        escape_root.to_str().unwrap(),
+        "--as-of",
+        "2026-12-09",
+    ]);
+    assert_eq!(bypass_out.status.code(), Some(1));
+    let bypass_text = String::from_utf8_lossy(&bypass_out.stdout);
+    assert!(
+        bypass_text.contains("NON_DETERMINISTIC"),
+        "got: {bypass_text}"
+    );
+    assert!(
+        bypass_text.contains("UNATTESTED_CLAIM"),
+        "got: {bypass_text}"
+    );
+
+    // Allowed deterministic stdlib + frontmatter claimed_result executes and matches.
+    std::fs::write(
+        escape_root.join("concepts/bypass.md"),
+        "---\ntype: Attested Computation\nruntime: python\nclaimed_result: \"6\"\nverified:\n  by: human:alice\n  at: 2026-12-01T00:00:00Z\n---\n\n```python\nimport math\nresult = math.factorial(3)\n```\n",
+    )
+    .expect("write valid math concept");
+    let valid_out = run_cli(&[
+        "audit",
+        escape_root.to_str().unwrap(),
+        "--as-of",
+        "2026-12-09",
+    ]);
+    assert_eq!(
+        valid_out.status.code(),
+        Some(0),
+        "expected frontmatter claimed_result + import math to pass: {}",
+        String::from_utf8_lossy(&valid_out.stdout)
+    );
+
+    let _ = std::fs::remove_dir_all(&escape_root);
     let _ = std::fs::remove_dir_all(&root);
 }

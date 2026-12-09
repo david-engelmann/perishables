@@ -14,14 +14,14 @@ Every concept with `type: Attested Computation` receives one verdict.
 | `NOT_EXECUTABLE_IN_PROFILE` | `UNATTESTED_CLAIM` when claimed | Declared runtime (such as `bigquery` or `snowflake`) lies outside the local deterministic allowlist |
 | `NON_DETERMINISTIC_PROFILE` | `UNATTESTED_CLAIM` when claimed | AST pre-screen detected a restricted module import, builtin call, or dunder attribute |
 | `EXECUTION_FAILED` | `UNATTESTED_CLAIM` when claimed | Interpreter exited non-zero, failed to assign `result`, exceeded output capture bounds, or timed out |
-| `SKIPPED` | None | Caller explicitly passed `--no-exec` to disable subprocess execution |
+| `SKIPPED` | `UNATTESTED_CLAIM` when claimed | Caller explicitly passed `--no-exec` to disable subprocess execution |
 
 `RECOMPUTED_MATCH` is the sole verdict that confirms an attested claim. Whenever a bundle states a claimed result whose computation cannot be verified under the profile, `UNATTESTED_CLAIM` trips the gate so broken or unverifiable claims never pass silently.
 
 ## Deterministic Python profile
 
 1. **Parameter validation and binding** checks every declared parameter name against ASCII Python identifier rules, rejecting reserved keywords, `result`, and blocked builtins. Parameter values bind ahead of the computation code as validated `int`, `float`, `bool`, or control-escaped Python string literals, and the SHA-256 digest of that bound source is recorded as `artifact_hash` before execution.
-2. **AST determinism pre-screen** parses the bound source with Python `ast.parse` prior to bytecode compilation. Comments and string literals are ignored by construction. Imports of OS, filesystem, clock, RNG, network, threading, subprocess, serialization, and introspection modules, relative imports, references to `open`, `eval`, `exec`, `compile`, `__import__`, `input`, and `breakpoint`, and dunder escape attributes (`__builtins__`, `__globals__`, `__subclasses__`, `__loader__`, `__spec__`, and `__import__`) exit immediately as `NON_DETERMINISTIC_PROFILE` before user code runs.
+2. **AST determinism pre-screen** parses the bound source with Python `ast.parse` prior to bytecode compilation. Comments and string literals are ignored by construction. A strict module allowlist permits only deterministic standard-library modules (`math`, `decimal`, `fractions`, `statistics`, `itertools`, `functools`, `collections`, `operator`, `re`, `json`, `string`, `bisect`, `heapq`), relative imports are rejected, references to unsafe builtins (`open`, `eval`, `exec`, `compile`, `__import__`, `input`, `breakpoint`, `getattr`, `globals`, `locals`, `vars`, `dir`, `delattr`, `setattr`, `type`) and restricted `__builtins__` runtime bindings are enforced, and any dunder attribute access exits immediately as `NON_DETERMINISTIC_PROFILE` / `NOT_ATTESTABLE` before user code runs. Because this pre-screen enforces determinism rather than OS-level sandboxing, pass `--no-exec` when auditing untrusted bundles.
 3. **Isolated subprocess execution** invokes Python with `-I -B` inside an exclusive `0700` scratch directory that is deleted immediately upon completion, draining stdout and stderr concurrently with a 1 MiB cap under a wall-clock timeout (`5000` ms default) and best-effort `RLIMIT_AS` or `RLIMIT_DATA` bounds.
 
 ## Travelling verdicts and in-toto mapping
@@ -38,7 +38,7 @@ Every concept with `type: Attested Computation` receives one verdict.
 The predicate type is `https://david-engelmann.github.io/perishables/attestation/v1`, versioned under the project's own documentation domain. A Statement for the corpus mismatch fixture, exactly as emitted:
 
 ```json
-{"_type": "https://in-toto.io/Statement/v1", "subject": [{"name": "computations/row-count", "digest": {"sha256": "dbf72968bb556fdb234b25cebb11bacf1c8a77f5c8bf50b6ca49054936dcf601"}}], "predicateType": "https://david-engelmann.github.io/perishables/attestation/v1", "predicate": {"verdict": "MISMATCH", "claimed": "42", "recomputed": "3", "profile": "python", "auditor": {"name": "perishables", "version": "0.2.0"}, "asOf": "2026-11-20", "timeoutMs": 5000}}
+{"_type": "https://in-toto.io/Statement/v1", "subject": [{"name": "computations/row-count", "digest": {"sha256": "dbf72968bb556fdb234b25cebb11bacf1c8a77f5c8bf50b6ca49054936dcf601"}}], "predicateType": "https://david-engelmann.github.io/perishables/attestation/v1", "predicate": {"verdict": "MISMATCH", "claimed": "42", "recomputed": "3", "profile": "python", "auditor": {"name": "perishables", "version": "0.3.0"}, "asOf": "2026-11-20", "timeoutMs": 5000}}
 ```
 
 The envelope discipline is shared with the fleet's verifier export, point for point:
@@ -66,7 +66,3 @@ x-perishables-attestation:
 ```
 
 The auditor itself never writes into a bundle. It emits, and carrying is the author's step. Any edit to the computation's parameters or code changes the bound artifact hash, so a carried statement whose digest no longer matches the concept's bound source is stale on its face.
-
-## Checkpoint review repairs
-
-The red team found one composition defect in the first build. The attest flags accepted a structured format on stdout and appended statements after the report, so the whole of stdout no longer parsed as one JSON document. The flags now require the text format on stdout and refuse the combination with a usage error, and the separated form (the report at an `--output` path, statements on stdout) is pinned by a CLI test. The standards review found semicolons in this document, in the book page, and in the module documentation, all rewritten in the same pass, and the crate documentation now names the attest module. Two red team observations needed no action. A broken pipe panic on a truncated stdout is shared with the pre-existing report printing and is not a regression of this slice, and the empty signature envelope's posture outside DSSE's signed-message model is the disclosed design recorded above. The spec fidelity review of the first build completed without delivering its report, so a fresh spec review runs against the repaired tree before this slice is staged. That review found one further divergence, fixed in the same pass. The predicate inventory above lists the configured timeout bound without qualification, but the first build carried it only for cleanly executed verdicts, because the report field it mirrored is populated only when a run completes. The statement now takes the configured bound from the caller's execution profile and carries it for every bound computation, since a timeout can itself be the failure a verdict records. The audit report's own fields are unchanged.

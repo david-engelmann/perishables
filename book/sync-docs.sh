@@ -112,8 +112,10 @@ def rewrite_target(target: str) -> str:
             return sub + frag_suffix
         return f"{gh_blob}/docs/{sub}{frag_suffix}"
 
-    # Unpublished docs/ pages (e.g. BUILD-ROUND-*.md or docs/README.md) -> GitHub
-    if re.match(r"^BUILD-ROUND-\d+\.md$", clean) or clean == "README.md":
+    # Unpublished docs/ pages (e.g. docs/archive/BUILD-ROUND-*.md or docs/README.md) -> GitHub
+    if re.match(r"^BUILD-ROUND-\d+\.md$", clean):
+        return f"{gh_blob}/docs/archive/{clean}{frag_suffix}"
+    if clean == "README.md":
         return f"{gh_blob}/docs/{clean}{frag_suffix}"
 
     # Links climbing to repository root (../...)

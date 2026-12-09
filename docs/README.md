@@ -36,7 +36,7 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | --- | --- |
 | [DECISIONS.md](../DECISIONS.md) · [SECURITY.md](../SECURITY.md) | Zero-dependency and explicit-clock decisions, subprocess sandbox boundaries, and vulnerability reporting. |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) · [CHANGELOG.md](../CHANGELOG.md) | Zero-external-crate `Cargo.lock` rule, local verification commands, and release history. |
-| [BUILD-ROUNDS.md](BUILD-ROUNDS.md) | Index of the maintainer build round records, rounds 7 through 24. |
+| [BUILD-ROUNDS.md](archive/BUILD-ROUNDS.md) | Index of the maintainer build round records, rounds 7 through 24. |
 | [AUDIT-SURFACE-2026-11-28.md](AUDIT-SURFACE-2026-11-28.md) | Whole-surface audit of the README, book, guides, and diagrams against the code. |
 | [HARDENING-PARITY-2026-11-28.md](HARDENING-PARITY-2026-11-28.md) | CI hardening assessment: action pinning, published-artifact verification, and the Windows installer. |
 | [AUDIT-SURFACE-2026-12-01.md](AUDIT-SURFACE-2026-12-01.md) | Whole-surface audit repeated against the shipped 0.2.0 surface, with the same method as the 2026-11-28 audit. |

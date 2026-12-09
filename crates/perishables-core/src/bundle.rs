@@ -561,7 +561,11 @@ fn build_concept(id: String, fm: &Value, text: &str, file_code: Option<String>) 
         .and_then(Value::as_str)
         .map(str::to_string);
     let blocks = code_blocks(body);
-    let claimed = claimed_result(body);
+    let claimed = fm
+        .get("claimed_result")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| claimed_result(body));
     let concept_type = fm
         .get("type")
         .and_then(Value::as_str)

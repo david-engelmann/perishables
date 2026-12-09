@@ -89,10 +89,10 @@ fn gh_escape_prop(s: &str) -> String {
     gh_escape_data(s).replace(':', "%3A").replace(',', "%2C")
 }
 
-/// Render a SARIF 2.1.0 document from normalized `(rule_id, uri, message)` entries.
-fn render_sarif(entries: &[(String, String, String)]) -> String {
+/// Render a SARIF 2.1.0 document from normalized `(rule_id, uri, line, message)` entries.
+fn render_sarif(entries: &[(String, String, Option<u32>, String)]) -> String {
     let mut rules: BTreeMap<&str, &str> = BTreeMap::new();
-    for (rule_id, _, _) in entries {
+    for (rule_id, _, _, _) in entries {
         rules
             .entry(rule_id.as_str())
             .or_insert_with(|| rule_summary(rule_id));
@@ -110,13 +110,17 @@ fn render_sarif(entries: &[(String, String, String)]) -> String {
         );
     }
     let mut results_json = String::new();
-    for (idx, (rule_id, uri, message)) in entries.iter().enumerate() {
+    for (idx, (rule_id, uri, line, message)) in entries.iter().enumerate() {
         if idx > 0 {
             results_json.push_str(",\n        ");
         }
+        let region = match line {
+            Some(l) if *l >= 1 => format!(", \"region\": {{\"startLine\": {l}}}"),
+            _ => String::new(),
+        };
         let _ = write!(
             results_json,
-            "{{\"ruleId\": {}, \"level\": \"error\", \"message\": {{\"text\": {}}}, \"locations\": [{{\"physicalLocation\": {{\"artifactLocation\": {{\"uri\": {}}}}}}}]}}",
+            "{{\"ruleId\": {}, \"level\": \"error\", \"message\": {{\"text\": {}}}, \"locations\": [{{\"physicalLocation\": {{\"artifactLocation\": {{\"uri\": {}}}{region}}}}}]}}",
             json_str(rule_id),
             json_str(message),
             json_str(uri)
@@ -169,6 +173,23 @@ fn rule_summary(code: &str) -> &'static str {
         "BENCHMARK_WITHOUT_ANSWER" => "Stored ground-truth benchmark is missing question or SQL",
         "AMBIGUOUS_JOIN_PATH" => {
             "Models connect over multiple join routes with conflicting aggregation grains"
+        }
+        "LEGACY_DOCUMENT_SHAPE" => "OSI document uses a deprecated shape or top-level structure",
+        "DANGLING_KEY_FIELD" => {
+            "Primary key or foreign key references a field not declared on its dataset"
+        }
+        "DUPLICATE_KEY_FIELD" => "Key definition lists the same field name more than once",
+        "DANGLING_RELATIONSHIP_ENDPOINT" => {
+            "OSI relationship endpoint references a missing dataset"
+        }
+        "METRIC_SCOPE_VIOLATION" => {
+            "Metric expression references a dataset or metric outside its scope"
+        }
+        "SHARED_NAMESPACE_COLLISION" => {
+            "Two OSI declarations claim the same identifier in one shared namespace"
+        }
+        "SYNONYM_CLAIM_CONFLICT" => {
+            "OSI synonym conflicts with an existing entity name or another entity's synonym"
         }
         _ => "Perishables trust or semantic integrity finding",
     }
@@ -351,12 +372,13 @@ pub fn render_audit(
             out
         }
         OutputFormat::Sarif => {
-            let entries: Vec<(String, String, String)> = findings
+            let entries: Vec<(String, String, Option<u32>, String)> = findings
                 .iter()
                 .map(|f| {
                     (
                         f.code.label().to_string(),
                         concept_uri(bundle_path, &f.concept_id),
+                        None,
                         format!("{}: {}", f.concept_id, f.detail),
                     )
                 })
@@ -437,12 +459,13 @@ pub fn render_drift(format: OutputFormat, bundle_path: &str, findings: &[Finding
             out
         }
         OutputFormat::Sarif => {
-            let entries: Vec<(String, String, String)> = findings
+            let entries: Vec<(String, String, Option<u32>, String)> = findings
                 .iter()
                 .map(|f| {
                     (
                         f.code.label().to_string(),
                         concept_uri(bundle_path, &f.concept_id),
+                        None,
                         format!("{}: {}", f.concept_id, f.detail),
                     )
                 })
@@ -564,13 +587,14 @@ pub fn render_grade(
             out
         }
         OutputFormat::Sarif => {
-            let uri = normalize_uri(primary_file);
-            let entries: Vec<(String, String, String)> = findings
+            let entries: Vec<(String, String, Option<u32>, String)> = findings
                 .iter()
                 .map(|f| {
+                    let uri = normalize_uri(f.file.as_deref().unwrap_or(primary_file));
                     (
                         f.code.label().to_string(),
-                        uri.clone(),
+                        uri,
+                        f.line,
                         format!("{}: {}", f.item, f.detail),
                     )
                 })
@@ -579,12 +603,17 @@ pub fn render_grade(
         }
         OutputFormat::Github => {
             let mut out = String::new();
-            let uri = normalize_uri(primary_file);
             for f in findings {
+                let uri = normalize_uri(f.file.as_deref().unwrap_or(primary_file));
+                let line_prop = match f.line {
+                    Some(l) if l >= 1 => format!(",line={l}"),
+                    _ => String::new(),
+                };
                 let _ = writeln!(
                     out,
-                    "::error file={},title={}::{} {}",
+                    "::error file={}{},title={}::{} {}",
                     gh_escape_prop(&uri),
+                    line_prop,
                     gh_escape_prop(f.code.label()),
                     gh_escape_data(&f.item),
                     gh_escape_data(&f.detail)
@@ -611,12 +640,10 @@ pub struct GradeBatchEntry {
     pub notes: Vec<perishables_semantic::Note>,
 }
 
-/// Render one OSI audit report. The audit-osi command accepts the
-/// text and json formats at its flag parsing; the sarif and github
-/// variants share the text rendering and are unreachable through
-/// that command.
+/// Render one OSI audit report in `text`, `json`, `sarif`, or `github` format.
 pub fn render_osi_audit(
     format: OutputFormat,
+    primary_file: &str,
     model: &perishables_semantic::OsiModel,
     findings: &[perishables_semantic::OsiFinding],
     notes: &[perishables_semantic::Note],
@@ -685,7 +712,37 @@ pub fn render_osi_audit(
             out.push_str("]\n}\n");
             out
         }
-        OutputFormat::Text | OutputFormat::Sarif | OutputFormat::Github => {
+        OutputFormat::Sarif => {
+            let uri = normalize_uri(primary_file);
+            let entries: Vec<(String, String, Option<u32>, String)> = findings
+                .iter()
+                .map(|f| {
+                    (
+                        f.code.label().to_string(),
+                        uri.clone(),
+                        None,
+                        format!("{}: {}", f.item, f.detail),
+                    )
+                })
+                .collect();
+            render_sarif(&entries)
+        }
+        OutputFormat::Github => {
+            let mut out = String::new();
+            let uri = normalize_uri(primary_file);
+            for f in findings {
+                let _ = writeln!(
+                    out,
+                    "::error file={},title={}::{} {}",
+                    gh_escape_prop(&uri),
+                    gh_escape_prop(f.code.label()),
+                    gh_escape_data(&f.item),
+                    gh_escape_data(&f.detail)
+                );
+            }
+            out
+        }
+        OutputFormat::Text => {
             let mut out = String::new();
             for finding in findings {
                 let _ = writeln!(
@@ -745,11 +802,12 @@ pub fn render_grade_batch(format: OutputFormat, items: &[GradeBatchEntry]) -> St
         OutputFormat::Sarif => {
             let mut entries = Vec::new();
             for item in items {
-                let uri = normalize_uri(&item.primary_file);
                 for f in &item.findings {
+                    let uri = normalize_uri(f.file.as_deref().unwrap_or(&item.primary_file));
                     entries.push((
                         f.code.label().to_string(),
-                        uri.clone(),
+                        uri,
+                        f.line,
                         format!("{}: {}", f.item, f.detail),
                     ));
                 }

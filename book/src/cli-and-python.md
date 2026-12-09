@@ -5,16 +5,20 @@
 | Command | Synopsis | Purpose |
 | --- | --- | --- |
 | `audit` | `perishables audit <BUNDLE> --as-of <TIMESTAMP> [OPTIONS]` | Recompute trust tiers, check currency, supersession, freshness, provenance, SHA-256 drift, and `Attested Computation` results |
+| `init` | `perishables init <BUNDLE> [--as-of <TIMESTAMP>]` | Scaffold a clean OKF v0.3 bundle directory with starter config, concept, and source files |
+| `refresh-hashes` | `perishables refresh-hashes <BUNDLE> [--check]` | Verify (`--check`) or update recorded `sources[].sha256` digests in Markdown frontmatter |
 | `drift` | `perishables drift <BUNDLE> [OPTIONS]` | Verify recorded `sources[].sha256` digests against on-disk bundle files |
 | `corpus` | `perishables corpus [CORPUS_DIR \| FIXTURES_DIR] [OPTIONS]` | Run all 21 reference fixtures against `LABEL.toml` expectations and verify zero directory mutation |
+| `mcp` | `perishables mcp` | Serve `perishables_audit`, `perishables_drift`, and `perishables_grade` over MCP JSON-RPC 2.0 stdio |
+| `completions` | `perishables completions <bash\|zsh\|fish\|powershell\|elvish>` | Emit shell completion scripts for all CLI commands, ecosystems, and output formats |
 | `grade` | `perishables grade <FILE>... [--ecosystem <NAME>] [OPTIONS]` | Grade one or more semantic-layer files with automatic or explicit ecosystem selection |
 | `grade-dbt` | `perishables grade-dbt <MANIFEST.JSON> [OPTIONS]` | Grade dbt `manifest.json` or `semantic_manifest.json` |
 | `grade-ossie` | `perishables grade-ossie <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Grade Apache Ossie JSON or YAML semantic models |
-| `audit-osi` | `perishables audit-osi <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Audit an Apache Ossie model against its own declarations (keys, relationships, metric scoping, namespaces, synonyms, document shape) |
+| `audit-osi` | `perishables audit-osi <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Audit an Apache Ossie model against its own declarations (`text`, `json`, `sarif`, `github`) |
 | `grade-snowflake` | `perishables grade-snowflake <VIEW.YAML> [--changed-at <TS>] [OPTIONS]` | Grade Snowflake semantic view YAML exports |
 | `grade-databricks` | `perishables grade-databricks <SPACE.JSON> [OPTIONS]` | Grade Databricks Genie `serialized_space` JSON |
 | `grade-cube` | `perishables grade-cube <FILE> [OPTIONS]` | Grade Cube `/v1/meta` JSON, `.yaml`, or declarative `.js` models |
-| `grade-looker` | `perishables grade-looker <MODEL.JSON\|FILE.LOOKML...> [OPTIONS]` | Grade Looker API JSON or single/multi-file native `.lookml` projects |
+| `grade-looker` | `perishables grade-looker <MODEL.JSON\|FILE.LOOKML\|FILE.LKML...> [OPTIONS]` | Grade Looker API JSON or single/multi-file native `.lookml` / `.lkml` projects |
 | `grade-atscale` | `perishables grade-atscale <MODEL.JSON> [OPTIONS]` | Grade AtScale JSON model exports |
 
 ### Common CLI flags

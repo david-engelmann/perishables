@@ -78,3 +78,67 @@ fn removing_a_file_makes_its_references_dangle() {
         "the join must dangle, got {findings:?}"
     );
 }
+
+#[test]
+fn real_world_lkml_constructs_grade_without_false_positives_and_report_locations() {
+    let orders = r#"
+view: orders {
+  dimension: id { type: number sql: "id" ;; }
+  dimension_group: created {
+    type: time
+    timeframes: [raw, date, month]
+    sql: {% if _dialect._name == 'snowflake' %} ${TABLE}.created_at {% endif %} ;;
+  }
+  measure: total_revenue {
+    type: sum
+    label: "Total Revenue"
+    sql: ${TABLE}.amount ;;
+  }
+  measure: net_ratio {
+    type: number
+    label: "Net Ratio"
+    filters: [status: "complete", refunded: no]
+    sql: ${total_revenue} / ${created_month} ;;
+  }
+  measure: cross_leak {
+    type: number
+    label: "Cross Leak"
+    sql: ${email} ;;
+  }
+}
+view: +orders {
+  expression: 1 + 1 ;;
+}
+"#;
+    let customers = r#"
+view: customers {
+  dimension: id { type: number sql: ${TABLE}.id ;; }
+  dimension: email { type: string sql: ${TABLE}.email ;; }
+}
+"#;
+    let model = r#"
+explore: orders {
+  join: billing_customer {
+    from: customers
+    relationship: many_to_one
+    sql_on: ${orders.id} = ${billing_customer.id} ;;
+  }
+}
+"#;
+    let def = read_lookml_project(&[
+        ("orders.view.lkml".to_string(), orders.to_string()),
+        ("customers.view.lkml".to_string(), customers.to_string()),
+        ("sales.model.lkml".to_string(), model.to_string()),
+    ])
+    .expect("real lkml constructs parse");
+    let findings = grade(&def);
+    assert_eq!(
+        findings.len(),
+        1,
+        "only cross_leak should fail (no false positive on derived measure total_revenue, dimension_group created_month, join from: alias, or multi-table id): {findings:?}"
+    );
+    assert_eq!(findings[0].code, Code::DanglingMetricReference);
+    assert_eq!(findings[0].item, "cross_leak");
+    assert_eq!(findings[0].file.as_deref(), Some("orders.view.lkml"));
+    assert_eq!(findings[0].line, Some(20));
+}

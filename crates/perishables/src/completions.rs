@@ -226,7 +226,7 @@ const BASH_COMPLETIONS: &str = r#"_perishables() {
         COMPREPLY=( $(compgen -f -- "${cur}") )
       fi
       ;;
-    audit-osi|grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale)
+    audit-osi|grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale|grade)
       if [[ "${cur}" == -* ]]; then
         COMPREPLY=( $(compgen -W "--format --output -o -h --help" -- "${cur}") )
       else
@@ -296,7 +296,7 @@ _perishables() {
           ;;
         audit-osi)
           _arguments \
-            '--format=[Output format]:format:(text json)' \
+            '--format=[Output format]:format:(text json sarif github)' \
             '(-o --output)'{-o,--output=}'[Write report to path]:output file:_files' \
             '(-h --help)'{-h,--help}'[Print help information]' \
             '1:Ossie model file:_files'
@@ -413,7 +413,7 @@ complete -c perishables -n "__fish_seen_subcommand_from grade" -x -l ecosystem -
 complete -c perishables -n "__fish_seen_subcommand_from grade grade-snowflake" -r -l changed-at -d "Definition last-changed date or epoch seconds (--changed-at)"
 
 complete -c perishables -n "__fish_seen_subcommand_from corpus" -x -l format -a "text json" -d "Output format (--format)"
-complete -c perishables -n "__fish_seen_subcommand_from audit-osi" -x -l format -a "text json" -d "Output format (--format)"
+complete -c perishables -n "__fish_seen_subcommand_from audit-osi" -x -l format -a "text json sarif github" -d "Output format (--format)"
 complete -c perishables -n "__fish_seen_subcommand_from completions" -x -a "bash zsh fish powershell" -d "Target shell"
 complete -c perishables -n "__fish_seen_subcommand_from audit drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -x -l format -a "text json sarif github" -d "Output format (--format)"
 
@@ -483,7 +483,7 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
     }
 
     if ($prev -eq '--format') {
-        $choices = if ($subcommand -eq 'corpus' -or $subcommand -eq 'audit-osi') { @('text', 'json') } else { $formats }
+        $choices = if ($subcommand -eq 'corpus') { @('text', 'json') } else { $formats }
         $choices | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
             [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
         }
