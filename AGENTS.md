@@ -71,7 +71,7 @@ Read these specifications first:
 | [docs/CLAIMS.md](docs/CLAIMS.md) | Traceability from every public claim and finding code to corpus fixtures and test suites |
 | [examples/README.md](examples/README.md) | Runnable Python SDK and CLI CI gate walkthroughs |
 
-Skip `docs/BUILD-ROUND-*.md` unless specifically researching historical implementation notes. Those files are maintainer build logs rather than current user or contributor specifications.
+Skip `docs/archive/BUILD-ROUND-*.md` unless specifically researching historical implementation notes. Those files are maintainer build logs rather than current user or contributor specifications.
 
 ### Non-negotiable workspace invariants
 

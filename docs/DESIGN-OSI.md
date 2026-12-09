@@ -1,10 +1,6 @@
 # OSI support: design record
 
-David's charge (2026-11-29): the OKF repos are to build support for the
-biggest and most popular specs and frameworks in their domains, and
-Apache Ossie / the OSI spec existed in perishables only as a researched
-grading surface from the 2026-11-23 applicability audit. This record
-states the form the support takes and why, from the primary source.
+This record specifies `perishables audit-osi` support for Apache Ossie / the Open Semantic Interchange (OSI) specification (`0.3.0.dev0`), defining how declared datasets, keys, relationships, metric scoping rules, shared namespaces, and synonyms are validated against the primary upstream specification.
 
 ## The primary source
 

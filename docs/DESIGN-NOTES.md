@@ -13,14 +13,14 @@ Analytics agents and automated semantic pipelines increasingly read and author d
 ## The mechanism
 
 1. **Pinned `AuditClock` with zero ambient clock reads.** Every time-dependent check threads an explicit `--as-of YYYY-MM-DD` date (or `--changed-at` instant). The auditor never calls `SystemTime::now()` or inspects filesystem `mtime`, so a bundle audited at a pinned date gives the exact same findings across clones and operating systems.
-2. **Evidence-based tier recomputation.** `perishables-core` ignores a concept's self-reported `tier` field and recomputes trust (`unverified`, `human-reviewed`, `machine-confirmed`, or `attested`) from verification currency (`verified.at >= generated.at`), supersession chains, freshness windows, footnote citations, and SHA-256 source-file digests.
+2. **Evidence-based tier recomputation.** `perishables-core` ignores a concept's self-reported `tier` field and recomputes trust (`unverified`, `machine-confirmed`, or `human-reviewed`) from verification currency (`verified.at >= generated.at`), supersession chains, freshness windows, footnote citations, and SHA-256 source-file digests.
 3. **AST-screened Python attestation sandbox.** For concepts carrying an `Attested Computation` block, `perishables` pre-screens the Python AST against forbidden imports and non-deterministic calls, executes `python3 -I -B` inside an isolated `0700` scratch directory (or emits `UNATTESTED_CLAIM` with zero subprocesses under `--no-exec`), and compares the recomputed output against `claimed_result`.
 4. **Format-blind cross-ecosystem semantic grading.** `perishables-semantic` normalizes dbt manifests, Apache Ossie models, Snowflake semantic views, Databricks Genie spaces, Cube schemas (JSON, YAML, and JS), native LookML projects (including `extends` inheritance and `${view.field}` resolution), and AtScale models into one `Definition` graph, plus a dedicated structural `audit-osi` checker.
 5. **Pure Rust over `std` with zero external crates.** Every YAML frontmatter reader, JSON parser, LookML lexer and block-tree parser, SHA-256 implementation, calendar validator, and OASIS SARIF 2.1.0 serializer is implemented in safe Rust (`#![forbid(unsafe_code)]`) with zero third-party crates in `Cargo.lock`.
 
 ## Measured results
 
-Each result below comes from the command shown beside it, run on `perishables` `0.2.2` with the pinned Rust `1.100.0` toolchain on macOS `aarch64`. Build the release binary once from a clone:
+Each result below comes from the command shown beside it, run on `perishables` `0.3.0` with the pinned Rust `1.100.0` toolchain on macOS `aarch64`. Build the release binary once from a clone:
 
 ```sh
 cargo build --locked --release
@@ -33,7 +33,7 @@ cargo build --locked --release
 ```
 
 ```text
-CORPUS version=0.2.2 auditor=0.2.2 as-of=2026-11-20
+CORPUS version=0.3.0 auditor=0.3.0 as-of=2026-11-20
 FIXTURE clean-healthy-chain set=gate PASS findings=0 unchanged=true
 FIXTURE clean-machine-confirmed set=gate PASS findings=0 unchanged=true
 FIXTURE clean-no-trust-fields set=gate PASS findings=0 unchanged=true
@@ -67,7 +67,7 @@ BUNDLE corpus/fixtures/t1-lapsed as-of 2026-11-20 concepts=1
 RESULT FAIL findings=1
 ```
 
-The concept claims `tier: human-reviewed`, but its `generated.at` timestamp (`2026-10-01T14:00:00Z`) is newer than its `verified.at` timestamp (`2026-06-25T09:00:00Z`). The auditor downgrades the tier to `unverified`, reports `LAPSED_VERIFICATION`, and exits with code `1`.
+The concept's raw verification history (`verified: { by: "human:...", ... }`) implies `human-reviewed`, but its `generated.at` timestamp (`2026-10-01T14:00:00Z`) is newer than its `verified.at` timestamp (`2026-06-25T09:00:00Z`). The auditor recomputes the tier down to `unverified`, reports `LAPSED_VERIFICATION`, and exits with code `1`.
 
 ### Native LookML and Apache Ossie semantic models fail closed on structural defects
 
@@ -83,10 +83,3 @@ GRADE-LOOKER models=1 measures=0 dimensions=1 metrics=1 findings=2
 ```
 
 Running the checked-in Apache Ossie walkthrough script (`PERISHABLES_BIN=./target/release/perishables sh examples/osi_audit_walkthrough.sh`) exercises clean and defective OSI specifications (`DANGLING_RELATIONSHIP_ENDPOINT`, `SHARED_NAMESPACE_COLLISION`, and `DANGLING_KEY_FIELD`) and matches [`examples/osi_audit_walkthrough.out`](../examples/osi_audit_walkthrough.out) byte for byte.
-
-## Talking points
-
-- Why syntax validation is insufficient for agent-maintained knowledge and semantic layers when timestamps, citations, and recomputed results drift out of sync.
-- How threading an explicit `AuditClock` (`--as-of`) eliminates flaky date-dependent tests and makes historical compliance audits reproducible.
-- Why keeping `Cargo.lock` free of third-party crates removes transitive supply-chain churn for a security and trust gate that runs inside CI.
-- How one normalized `Definition` graph catches the same classes of dangling joins, fan-out risks, and synonym collisions across seven BI and semantic ecosystems.

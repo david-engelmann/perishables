@@ -99,3 +99,76 @@ fn notes_report_coverage_without_tripping_the_gate() {
             .any(|n| n.text.contains("measure revenue carries no label"))
     );
 }
+
+#[test]
+fn dbt_map_keyed_manifest_and_extended_metric_types_grade_accurately() {
+    let manifest = r#"{
+      "semantic_models": {
+        "semantic_model.shop.orders": {
+          "name": "orders",
+          "measures": [{"name": "revenue", "label": "Revenue"}],
+          "dimensions": [{"name": "id"}, {"name": "created_at"}]
+        },
+        "semantic_model.shop.customers": {
+          "name": "customers",
+          "measures": [{"name": "signups", "label": "Signups"}],
+          "dimensions": [{"name": "id"}, {"name": "created_at"}]
+        }
+      },
+      "metrics": {
+        "metric.shop.total_revenue": {
+          "name": "total_revenue",
+          "label": "Total Revenue",
+          "type": "cumulative",
+          "type_params": {"cumulative_type_params": {"measure": "revenue"}}
+        },
+        "metric.shop.bad_conv": {
+          "name": "bad_conv",
+          "label": "Bad Conversion",
+          "type": "conversion",
+          "type_params": {
+            "conversion_type_params": {
+              "base_measure": "missing_base",
+              "conversion_measure": "signups"
+            }
+          }
+        },
+        "metric.shop.rev_per_signup": {
+          "name": "rev_per_signup",
+          "label": "Revenue per Signup",
+          "type": "ratio",
+          "type_params": {
+            "numerator": {"name": "total_revenue"},
+            "denominator": {"name": "signups"}
+          }
+        }
+      }
+    }"#;
+    let def = perishables_semantic::read_definition(manifest).expect("map manifest parses");
+    assert_eq!(def.model_names.len(), 2);
+    let findings = grade(&def);
+    assert!(
+        findings.iter().all(|f| f.code != Code::NameCollision),
+        "distinct models sharing id/created_at must not collide: {findings:?}"
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.code == Code::DanglingMetricReference
+                && f.item == "bad_conv"
+                && f.detail.contains("missing_base")),
+        "expected missing_base dangling ref: {findings:?}"
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.code == Code::DanglingMetricReference
+                && f.item == "rev_per_signup"
+                && f.detail.contains("signups")),
+        "ratio metric referencing missing upstream metric signups should be caught: {findings:?}"
+    );
+    assert!(
+        !findings.iter().any(|f| f.item == "total_revenue"),
+        "cumulative_type_params.measure should resolve: {findings:?}"
+    );
+}

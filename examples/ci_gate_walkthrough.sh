@@ -38,7 +38,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 OUT_DIR="$(mktemp -d)"
 
-# 1. Reference corpus gate (19 fixtures, zero directory mutations)
+# 1. Reference corpus gate (21 fixtures, zero directory mutations)
 "${BIN}" corpus "${REPO_ROOT}/corpus" --format json --output "${OUT_DIR}/corpus.json"
 grep -q '"result": "PASS"' "${OUT_DIR}/corpus.json"
 printf '[cli-corpus] verified reference corpus -> PASS\n'

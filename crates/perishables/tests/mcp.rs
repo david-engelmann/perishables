@@ -83,7 +83,10 @@ fn mcp_serve_reader_handles_initialize_tools_and_calls() {
     );
 
     let grade_resp: Json = parse_json(lines[4]).expect("valid grade response");
-    assert!(grade_resp.get("result").is_some());
+    assert_eq!(
+        grade_resp.get("result").and_then(|r| r.get("isError")),
+        Some(&Json::Bool(false))
+    );
 
     let err_resp: Json = parse_json(lines[5]).expect("valid error response");
     assert_eq!(

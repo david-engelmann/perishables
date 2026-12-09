@@ -41,6 +41,8 @@ pub fn read_looker_definition(text: &str) -> Result<Definition, String> {
                         name: format!("{base}_to_{target}"),
                         left_table: base.clone(),
                         right_table: target,
+                        file: None,
+                        line: None,
                     });
                 }
             }
@@ -62,6 +64,8 @@ fn collect_fields(view: &Json, view_name: &str, def: &mut Definition) {
                 description: opt_text_of(dim, "description"),
                 model: view_name.to_string(),
                 refs: Vec::new(),
+                file: None,
+                line: None,
             });
         }
     }

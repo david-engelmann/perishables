@@ -112,8 +112,12 @@ fn tools_list_json() -> String {
     .to_string()
 }
 
+fn is_lookml_path(path: &str) -> bool {
+    path.ends_with(".lookml") || path.ends_with(".lkml")
+}
+
 fn detect_ecosystem_single(first: &str) -> Option<(&'static str, &'static str)> {
-    if first.ends_with(".lookml") {
+    if is_lookml_path(first) {
         return Some(("looker", "GRADE-LOOKER"));
     }
     if first.ends_with(".js") {
@@ -171,7 +175,7 @@ fn load_semantic(
     ecosystem: &str,
     changed_at: Option<i64>,
 ) -> Result<Definition, RpcError> {
-    let mut def = if ecosystem == "looker" && paths[0].ends_with(".lookml") {
+    let mut def = if ecosystem == "looker" && is_lookml_path(&paths[0]) {
         if paths.len() > 1 {
             let mut files = Vec::with_capacity(paths.len());
             for p in paths {
@@ -236,11 +240,11 @@ fn call_audit(args: &Json) -> Result<String, RpcError> {
         .iter()
         .map(|c| recompute_tier(c, &clock))
         .collect();
-    let reports = if no_exec {
-        Vec::new()
-    } else {
-        run_computations(&bundle, &ExecConfig::from_env())
+    let config = ExecConfig {
+        enabled: !no_exec,
+        ..ExecConfig::from_env()
     };
+    let reports = run_computations(&bundle, &config);
     let notes = info_notes(&bundle, &clock);
     let mut findings: Vec<Finding> = check_currency(&bundle, &clock);
     findings.extend(check_supersession(&bundle));
@@ -261,7 +265,7 @@ fn call_audit(args: &Json) -> Result<String, RpcError> {
         &findings,
         false,
     );
-    Ok(mcp_tool_result(&rendered, !findings.is_empty()))
+    Ok(mcp_tool_result(&rendered, false))
 }
 
 fn call_drift(args: &Json) -> Result<String, RpcError> {
@@ -270,7 +274,7 @@ fn call_drift(args: &Json) -> Result<String, RpcError> {
         .map_err(|e| RpcError::ToolFailed(format!("cannot load bundle {bundle_path}: {e}")))?;
     let findings = check_drift(&bundle);
     let rendered = render_drift(OutputFormat::Json, bundle_path, &findings);
-    Ok(mcp_tool_result(&rendered, !findings.is_empty()))
+    Ok(mcp_tool_result(&rendered, false))
 }
 
 fn call_grade(args: &Json) -> Result<String, RpcError> {
@@ -319,7 +323,7 @@ fn call_grade(args: &Json) -> Result<String, RpcError> {
     let mut lookml = Vec::new();
     let mut others = Vec::new();
     for p in &paths {
-        if p.ends_with(".lookml") && explicit_eco.is_none_or(|(e, _)| e == "looker") {
+        if is_lookml_path(p) && explicit_eco.is_none_or(|(e, _)| e == "looker") {
             lookml.push(p.clone());
         } else {
             others.push(p.clone());
@@ -362,9 +366,8 @@ fn call_grade(args: &Json) -> Result<String, RpcError> {
         });
     }
 
-    let any_findings = batch.iter().any(|b| !b.findings.is_empty());
     let rendered = render_grade_batch(OutputFormat::Json, &batch);
-    Ok(mcp_tool_result(&rendered, any_findings))
+    Ok(mcp_tool_result(&rendered, false))
 }
 
 fn handle_request(req: &Json) -> Option<String> {

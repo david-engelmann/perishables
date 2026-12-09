@@ -87,6 +87,8 @@ pub fn read_cube_js(text: &str) -> Result<Definition, String> {
                     description: opt_text_of(item, "description"),
                     model: name.clone(),
                     refs: Vec::new(),
+                    file: None,
+                    line: None,
                 });
             }
         }
@@ -96,6 +98,8 @@ pub fn read_cube_js(text: &str) -> Result<Definition, String> {
                     name: format!("{name}_to_{target}"),
                     left_table: name.clone(),
                     right_table: target.clone(),
+                    file: None,
+                    line: None,
                 });
             }
         }
@@ -156,6 +160,9 @@ fn collect_view_selection(object: &Json, view: &str, def: &mut Definition) {
             kind: "view_selection".to_string(),
             measure_refs: refs,
             metric_refs: Vec::new(),
+            model: None,
+            file: None,
+            line: None,
         });
     }
 }
@@ -176,6 +183,8 @@ fn definition_from(root: &Json) -> Definition {
                         name: format!("{cube_name}_to_{target}"),
                         left_table: cube_name.clone(),
                         right_table: target,
+                        file: None,
+                        line: None,
                     });
                 }
             }
@@ -209,6 +218,8 @@ fn collect_members(item: &Json, model: &str, def: &mut Definition) {
                 description: opt_text_of(dim, "description"),
                 model: model.to_string(),
                 refs: Vec::new(),
+                file: None,
+                line: None,
             });
         }
     }

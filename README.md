@@ -28,7 +28,17 @@
   <img src="https://raw.githubusercontent.com/david-engelmann/perishables/main/docs/media/money-shot.gif" alt="perishables auditing lapsed verifications, sandboxed Python attestation mismatches, SHA-256 source drift, native LookML semantic errors, and all 21 reference corpus fixtures" width="880">
 </p>
 
-Verified documentation and BI metric definitions decay silently: a concept regenerated after its last human review keeps a stale `human-reviewed` label, a referenced CSV extract changes on disk, an attested Python figure stops matching its code block, or a LookML measure references a deleted field. Schema linters pass every one of those files because the YAML, JSON, or LookML syntax is still valid. `perishables` evaluates whether those claims hold at an explicit `--as-of` instant.
+Verified analytics docs and BI metric models rot silently. A concept edited after its last CFO review keeps a stale `human-reviewed` badge, a cited CSV extract changes by one digit, an attested Python calculation no longer matches its prose, or a LookML measure queries a deleted view field. YAML, JSON, and LookML linters report green on every one of those commits because syntax is still valid.
+
+`perishables` is the zero-dependency Rust CI gate that fails when truth claims decay at a pinned `--as-of` clock or cross-ecosystem semantic graphs break.
+
+Try it in 10 seconds with zero clone or Rust toolchain:
+
+```sh
+uvx perishables audit-osi ./model.yaml
+uvx perishables grade-looker views/*.view.lkml models/*.model.lkml
+uvx perishables audit ./bundle --as-of 2026-11-20 --no-exec
+```
 
 ## Run it from a clone
 
@@ -42,7 +52,7 @@ target/debug/perishables audit corpus/fixtures/clean-team-verified --as-of 2026-
 target/debug/perishables audit corpus/fixtures/t1-lapsed --as-of 2026-11-20 --no-exec
 ```
 
-Real output of the two audits. The first exits 0. The second exits 1, because the concept's `human-reviewed` label recomputes to `unverified`: its last review predates its last regeneration.
+Real output of the two audits. The first exits `0`. The second exits `1`, because `metrics/revenue` recomputes down to `unverified`: its last review predates its last regeneration.
 
 ```text
 BUNDLE corpus/fixtures/clean-team-verified as-of 2026-11-20 concepts=1
@@ -61,17 +71,10 @@ RESULT FAIL findings=1
 | Recompute each concept's tier from its verification events | Trust a self-reported tier label |
 | Judge freshness against the `--as-of` date you pass | Read the system clock or file `mtime` |
 | Hash in-bundle source files and compare recorded SHA-256 digests | Write into the audited directory |
-| Run deterministic Python attestation blocks in an isolated scratch directory | Start any subprocess under `--no-exec` |
+| Run deterministic Python attestation blocks in an isolated scratch directory | Start any subprocess under `--no-exec` (emits `UNATTESTED_CLAIM` on claimed outputs) |
 | Grade seven semantic layer formats through one `Definition` graph | Need a network connection or third-party crates |
 | Audit an Apache Ossie model against its own declarations with `audit-osi` | Edit the model it audits |
 | Print in-toto attestation statements with `audit --attest`, or DSSE envelopes with `--attest-dsse` | Write a statement into the bundle: carrying it is the author's step |
-
-## Related repos
-
-- [anchorwatch](https://github.com/david-engelmann/anchorwatch), an upkeep engine for OKF v0.3 bundles whose core consumes the perishables core library through its auditor contract.
-- [verirun](https://github.com/david-engelmann/verirun), a hermetic task-DAG runner, crash-safe SHA-256 content-addressed store, and RFC 8785 Merkle manifest verifier.
-- [chronicle-lob](https://github.com/david-engelmann/chronicle-lob), a zero-allocation deterministic limit order book with a CRC32C write-ahead log and bounded-memory crash recovery.
-- [simraft-kv](https://github.com/david-engelmann/simraft-kv), a sans-I/O Raft consensus engine, single-seed chaos simulator, and durable TCP key-value store.
 
 ---
 
@@ -102,9 +105,9 @@ The workspace contains two pure-`std` analysis engines behind one CLI and Python
 1. **OKF v0.3 epistemic bundle engine (`perishables-core` + `perishables` attestation runner):**
    - **Tier recomputation (`recompute_tier`):** Ignores self-reported tier labels and derives `unverified`, `machine-confirmed`, or `human-reviewed` strictly from well-formed verification events where `verified[].at >= generated.at`.
    - **Freshness & supersession graphs:** Checks `stale_after` against `AuditClock` using Howard Hinnant civil-day arithmetic, and walks multi-hop `superseded_by` links to convict cycles (>64 hops or revisited nodes), bundle-root `../` escapes, external URIs, and non-deprecated supersessions.
-   - **Provenance & sandboxed `Attested Computation`:** Matches Markdown `[^id]` citations outside code spans to `sources`, hashes in-bundle files with in-tree FIPS 180-4 SHA-256 (`SOURCE_DRIFT`), and pre-screens deterministic Python blocks via `ast.parse` before running `python3 -I -B` inside an isolated `0700` scratch directory (or skips all subprocesses under `--no-exec`).
+   - **Provenance & AST-screened `Attested Computation`:** Matches Markdown `[^id]` citations outside code spans to `sources`, hashes in-bundle files with in-tree FIPS 180-4 SHA-256 (`SOURCE_DRIFT`), and pre-screens deterministic Python blocks via `ast.parse` allowlists before running `python3 -I -B` inside an isolated `0700` scratch directory (under `--no-exec`, zero subprocesses run and claimed values fail closed with `UNATTESTED_CLAIM`).
 2. **Cross-ecosystem semantic-layer engine (`perishables-semantic`):**
-   - Hand-written zero-dependency parsers normalize **dbt** (`manifest.json`, `semantic_manifest.json`), **Apache Ossie** (YAML/JSON), **Snowflake** (Semantic View YAML), **Databricks Genie** (`serialized_space` JSON), **Cube** (`.js` `cube()`/`view()`, `.yaml`, `/v1/meta` JSON), **Looker / native LookML** (`.view.lookml`, `.model.lookml` with `extends` inheritance and `include` globs, plus API JSON), and **AtScale** (model JSON) into a single `Definition` graph.
+   - Hand-written zero-dependency parsers normalize **dbt** (`manifest.json`, `semantic_manifest.json`), **Apache Ossie** (YAML/JSON), **Snowflake** (Semantic View YAML), **Databricks Genie** (`serialized_space` JSON), **Cube** (`.js` `cube()`/`view()`, `.yaml`, `/v1/meta` JSON), **Looker / native LookML** (`.view.lookml`, `.model.lookml`, `.view.lkml`, `.model.lkml` with `extends` inheritance, `+view` refinements, and `include` globs, plus API JSON), and **AtScale** (model JSON) into a single `Definition` graph.
    - Runs six format-blind graph rules over `Definition` to convict broken `${view.field}` / metric references, case-insensitive display-name and synonym collisions, lapsed verified queries, missing join or `extends` targets, empty benchmark answers, and multi-grain join fan-traps.
 
 ---
@@ -246,6 +249,13 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 
 - **Specifications:** [Published Documentation Book](https://david-engelmann.github.io/perishables/) · [Interactive WASM Playground](https://david-engelmann.github.io/perishables/playground.html) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-NOTES.md) · [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ARCHITECTURE.md) · [`docs/DESIGN.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md) · [`docs/ATTESTATION.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ATTESTATION.md) · [`docs/DESIGN-OSI.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-OSI.md) · [`docs/CROSS-ECOSYSTEM.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md) · [`docs/LOOKML.md`](https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md) · [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md)
 - **Guides & Policies:** [`docs/COMPARISON.md`](https://github.com/david-engelmann/perishables/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/perishables/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/perishables/tree/main/examples) · [`fuzz/`](https://github.com/david-engelmann/perishables/tree/main/fuzz) · [`AGENTS.md`](https://github.com/david-engelmann/perishables/blob/main/AGENTS.md) · [`SECURITY.md`](https://github.com/david-engelmann/perishables/blob/main/SECURITY.md)
+
+## Related repos
+
+- [anchorwatch](https://github.com/david-engelmann/anchorwatch), an upkeep engine for OKF v0.3 bundles whose core consumes the perishables core library through its auditor contract.
+- [verirun](https://github.com/david-engelmann/verirun), a hermetic task-DAG runner, crash-safe SHA-256 content-addressed store, and RFC 8785 Merkle manifest verifier.
+- [chronicle-lob](https://github.com/david-engelmann/chronicle-lob), a zero-allocation deterministic limit order book with a CRC32C write-ahead log and bounded-memory crash recovery.
+- [simraft-kv](https://github.com/david-engelmann/simraft-kv), a sans-I/O Raft consensus engine, single-seed chaos simulator, and durable TCP key-value store.
 
 ## License
 

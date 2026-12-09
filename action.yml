@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "Command to execute (audit, corpus, drift, grade, grade-dbt, grade-ossie, grade-snowflake, grade-databricks, grade-cube, grade-looker, grade-atscale)"
+    description: "Command to execute (audit, corpus, drift, audit-osi, grade, grade-dbt, grade-ossie, grade-snowflake, grade-databricks, grade-cube, grade-looker, grade-atscale)"
     required: false
     default: "audit"
   path:
@@ -92,8 +92,26 @@ runs:
           TAG="v${PERISHABLES_VERSION#v}"
           STAGE="perishables-${TAG}-${TARGET}"
           ARCHIVE="${STAGE}.${EXT}"
-          URL="https://github.com/david-engelmann/perishables/releases/download/${TAG}/${ARCHIVE}"
-          if curl -fsSL "${URL}" -o "${INSTALL_DIR}/${ARCHIVE}"; then
+          BASE_URL="https://github.com/david-engelmann/perishables/releases/download/${TAG}"
+          URL="${BASE_URL}/${ARCHIVE}"
+          SUMS_URL="${BASE_URL}/SHA256SUMS"
+          if curl -fsSL "${URL}" -o "${INSTALL_DIR}/${ARCHIVE}" && curl -fsSL "${SUMS_URL}" -o "${INSTALL_DIR}/SHA256SUMS"; then
+            EXPECTED="$(awk -v file="${ARCHIVE}" '$2 == file || $2 == "*" file { print $1; exit }' "${INSTALL_DIR}/SHA256SUMS")"
+            if [ -z "${EXPECTED}" ]; then
+              echo "error: ${ARCHIVE} missing from SHA256SUMS" >&2
+              exit 1
+            fi
+            if command -v sha256sum >/dev/null 2>&1; then
+              ACTUAL="$(sha256sum "${INSTALL_DIR}/${ARCHIVE}" | awk '{ print $1 }')"
+            elif command -v shasum >/dev/null 2>&1; then
+              ACTUAL="$(shasum -a 256 "${INSTALL_DIR}/${ARCHIVE}" | awk '{ print $1 }')"
+            else
+              ACTUAL="$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "${INSTALL_DIR}/${ARCHIVE}")"
+            fi
+            if [ "${ACTUAL}" != "${EXPECTED}" ]; then
+              echo "error: SHA-256 mismatch for ${ARCHIVE}: expected ${EXPECTED}, got ${ACTUAL}" >&2
+              exit 1
+            fi
             if [ "${EXT}" = "zip" ]; then
               if command -v 7z >/dev/null 2>&1; then
                 7z x -y "${INSTALL_DIR}/${ARCHIVE}" -o"${INSTALL_DIR}" >/dev/null

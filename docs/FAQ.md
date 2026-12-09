@@ -43,7 +43,7 @@ Both run the exact same normalized `Definition` checks ([CROSS-ECOSYSTEM.md](CRO
 
 ### Why does `grade-looker` accept multiple `.lookml` files at once?
 
-Single-file LookML linting misses cross-view defects. Passing all `.view.lookml` and `.model.lookml` files together (`perishables grade-looker views/*.view.lookml models/*.model.lookml`) activates project-scoped resolution ([LOOKML.md](LOOKML.md)): `extends` inheritance is resolved across views, qualified `${other_view.field}` references in measure and dimension SQL are checked project-wide, explore joins validate target views, and unmatched `include` globs surface as coverage notes.
+Single-file LookML linting misses cross-view defects. Passing all `.view.lookml`, `.model.lookml`, `.view.lkml`, and `.model.lkml` files together (`perishables grade-looker views/*.view.lookml models/*.model.lookml`) activates project-scoped resolution ([LOOKML.md](LOOKML.md)): `extends` inheritance is resolved across views, qualified `${other_view.field}` references in measure and dimension SQL are checked project-wide, explore joins validate target views, and unmatched `include` globs surface as coverage notes.
 
 ### Why did `grade-snowflake` not flag `LAPSED_VERIFIED_QUERY` until I passed `--changed-at`?
 
@@ -53,7 +53,7 @@ Snowflake semantic view YAML exports (`SYSTEM$READ_YAML_FROM_SEMANTIC_VIEW`) car
 
 ### Do I need a Rust toolchain to use `perishables` from Python or CI?
 
-No. Prebuilt wheels on PyPI (`pip install perishables` or `uvx perishables`) bundle the compiled native Rust `perishables` binary alongside the typed Python SDK. On Linux and macOS runners without Python or Rust, `install.sh` downloads the prebuilt release archive and verifies it against `SHA256SUMS` before installation. In GitHub Actions, `david-engelmann/perishables@v0.2.0` installs the release binary automatically.
+No. Prebuilt wheels on PyPI (`pip install perishables` or `uvx perishables`) bundle the compiled native Rust `perishables` binary alongside the typed Python SDK. On Linux and macOS runners without Python or Rust, `install.sh` downloads the prebuilt release archive and verifies it against `SHA256SUMS` before installation. In GitHub Actions, `david-engelmann/perishables@v0.3.0` installs the release binary automatically.
 
 ### Why does `perishables` exit with code `1` when generating a SARIF file?
 
