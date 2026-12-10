@@ -8,9 +8,9 @@ Every load-bearing promise in `README.md` and `docs/` maps directly to a CI guar
 | --- | --- |
 | Zero external runtime or build crates in the dependency tree | `.github/workflows/ci.yml` (`Verify zero external dependencies in Cargo.lock` asserts `Cargo.lock` lists only `perishables`, `perishables-core`, and `perishables-semantic`). |
 | Zero ambient wall-clock or host filesystem `mtime` reads | `AuditClock` required explicitly on `recompute_tier`, `check_currency`, and `check_freshness`, plus sorted directory traversal in `crates/perishables-core/src/bundle.rs`. |
-| Zero mutation of audited bundle directories | `perishables corpus` computes recursive pre-audit and post-audit SHA-256 digests of every fixture directory and asserts `unchanged=true` across all 21 fixtures. |
+| Zero mutation of audited bundle directories | `perishables corpus` computes recursive pre-audit and post-audit SHA-256 digests of every fixture directory and asserts `unchanged=true` across all 22 fixtures. |
 | Untrusted bundles can be audited with zero subprocess spawns | `--no-exec` CLI flag tested in `crates/perishables/tests/cli.rs`, emitting `UNATTESTED_CLAIM` (`execution skipped (--no-exec)`) whenever an attested result is claimed. |
-| Deterministic byte-for-byte output across `text`, `json`, `sarif`, and `github` | Canonical finding and note sorting in `crates/perishables/src/render.rs`, verified in `crates/perishables/tests/cli.rs`. |
+| Deterministic byte-for-byte JSON output with `"schema_version": "1"` | Canonical finding and note sorting in `crates/perishables/src/render.rs`, emitting `"schema_version": "1"` across `audit`, `drift`, `grade`, `audit-osi`, and `corpus`, verified byte-identical in `crates/perishables/tests/cli.rs`. |
 
 ## OKF finding codes (`perishables-core` and `corpus/`)
 
@@ -28,6 +28,7 @@ Every load-bearing promise in `README.md` and `docs/` maps directly to a CI guar
 | `UNPARSEABLE_STALE_AFTER` | `corpus/fixtures/t8-malformed-stale-after` | Rejects unparseable or invalid calendar dates on `stale_after` so malformed dates never silently pass as fresh. |
 | `MALFORMED_VERIFICATION` | `corpus/fixtures/t8-malformed-verification` | Rejects verification events missing timestamps or carrying invalid metadata. |
 | `SOURCE_DRIFT` | `corpus/fixtures/t9-source-drift` | Hashes bundled source files with FIPS 180-4 SHA-256 and fails when on-disk bytes diverge from recorded digests. |
+| `EMPTY_BUNDLE` | `corpus/fixtures/t10-empty-bundle` | Fails closed with exit code `1` when an OKF bundle contains zero parsed concepts unless `--allow-empty` is explicitly supplied. |
 | Clean controls (`0` findings) | `clean-healthy-chain`, `clean-machine-confirmed`, `clean-no-trust-fields`, `clean-team-verified` | Proves zero false positives across healthy supersession chains, machine and team verifications, and plain unverified notes. |
 
 ## Cross-ecosystem semantic grading (`perishables-semantic`)

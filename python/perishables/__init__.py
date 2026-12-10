@@ -478,6 +478,7 @@ def audit(
     *,
     as_of: str,
     no_exec: bool = False,
+    allow_empty: bool = False,
     timing: bool = False,
     binary: PathInput | None = None,
 ) -> AuditReport:
@@ -485,6 +486,8 @@ def audit(
     cmd = ["audit", os.fspath(bundle_path), "--as-of", as_of, "--format", "json"]
     if no_exec:
         cmd.append("--no-exec")
+    if allow_empty:
+        cmd.append("--allow-empty")
     if timing:
         cmd.append("--timing")
     data, code = _invoke_json(cmd, binary=binary)
@@ -541,6 +544,7 @@ def audit_sarif(
     *,
     as_of: str,
     no_exec: bool = False,
+    allow_empty: bool = False,
     output: PathInput | None = None,
     binary: PathInput | None = None,
 ) -> dict[str, Any]:
@@ -548,6 +552,8 @@ def audit_sarif(
     cmd = ["audit", os.fspath(bundle), "--as-of", as_of, "--format", "sarif"]
     if no_exec:
         cmd.append("--no-exec")
+    if allow_empty:
+        cmd.append("--allow-empty")
     return _invoke_sarif(cmd, output=output, binary=binary)
 
 

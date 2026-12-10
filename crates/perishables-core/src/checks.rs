@@ -501,3 +501,18 @@ fn mark_chain_component(bundle: &Bundle, start: &str, visited: &mut BTreeSet<Str
         cur = next;
     }
 }
+
+/// Reject bundles with zero parsed OKF concepts unless `--allow-empty` is enabled.
+pub fn check_empty(bundle: &Bundle) -> Vec<Finding> {
+    if bundle.concepts.is_empty() {
+        vec![Finding {
+            concept_id: "<bundle>".to_string(),
+            code: FindingCode::EmptyBundle,
+            detail:
+                "bundle contains zero OKF concepts; pass --allow-empty to permit an empty bundle"
+                    .to_string(),
+        }]
+    } else {
+        Vec::new()
+    }
+}

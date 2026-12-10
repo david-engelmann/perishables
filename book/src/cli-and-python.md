@@ -8,16 +8,16 @@
 | `init` | `perishables init <BUNDLE> [--as-of <TIMESTAMP>]` | Scaffold a clean OKF v0.3 bundle directory with starter config, concept, and source files |
 | `refresh-hashes` | `perishables refresh-hashes <BUNDLE> [--check]` | Verify (`--check`) or update recorded `sources[].sha256` digests in Markdown frontmatter |
 | `drift` | `perishables drift <BUNDLE> [OPTIONS]` | Verify recorded `sources[].sha256` digests against on-disk bundle files |
-| `corpus` | `perishables corpus [CORPUS_DIR \| FIXTURES_DIR] [OPTIONS]` | Run all 21 reference fixtures against `LABEL.toml` expectations and verify zero directory mutation |
-| `mcp` | `perishables mcp` | Serve `perishables_audit`, `perishables_drift`, and `perishables_grade` over MCP JSON-RPC 2.0 stdio |
-| `completions` | `perishables completions <bash\|zsh\|fish\|powershell\|elvish>` | Emit shell completion scripts for all CLI commands, ecosystems, and output formats |
+| `corpus` | `perishables corpus [CORPUS_DIR \| FIXTURES_DIR] [OPTIONS]` | Run all 22 reference fixtures against `LABEL.toml` expectations and verify zero directory mutation |
+| `mcp` | `perishables mcp` | Serve 6 MCP tools (`perishables_audit`, `perishables_drift`, `perishables_grade`, `perishables_audit_osi`, `perishables_refresh_hashes`, `perishables_init`) and `perishables://taxonomy` over JSON-RPC 2.0 stdio |
+| `completions` | `perishables completions <bash\|zsh\|fish\|powershell>` | Emit shell completion scripts for all CLI commands, ecosystems, and output formats |
 | `grade` | `perishables grade <FILE>... [--ecosystem <NAME>] [OPTIONS]` | Grade one or more semantic-layer files with automatic or explicit ecosystem selection |
 | `grade-dbt` | `perishables grade-dbt <MANIFEST.JSON> [OPTIONS]` | Grade dbt `manifest.json` or `semantic_manifest.json` |
 | `grade-ossie` | `perishables grade-ossie <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Grade Apache Ossie JSON or YAML semantic models |
 | `audit-osi` | `perishables audit-osi <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Audit an Apache Ossie model against its own declarations (`text`, `json`, `sarif`, `github`) |
 | `grade-snowflake` | `perishables grade-snowflake <VIEW.YAML> [--changed-at <TS>] [OPTIONS]` | Grade Snowflake semantic view YAML exports |
 | `grade-databricks` | `perishables grade-databricks <SPACE.JSON> [OPTIONS]` | Grade Databricks Genie `serialized_space` JSON |
-| `grade-cube` | `perishables grade-cube <FILE> [OPTIONS]` | Grade Cube `/v1/meta` JSON, `.yaml`, or declarative `.js` models |
+| `grade-cube` | `perishables grade-cube <FILE...> [OPTIONS]` | Grade single or multi-file Cube `/v1/meta` JSON, `.yaml`, or declarative `.js` projects |
 | `grade-looker` | `perishables grade-looker <MODEL.JSON\|FILE.LOOKML\|FILE.LKML...> [OPTIONS]` | Grade Looker API JSON or single/multi-file native `.lookml` / `.lkml` projects |
 | `grade-atscale` | `perishables grade-atscale <MODEL.JSON> [OPTIONS]` | Grade AtScale JSON model exports |
 
@@ -29,7 +29,8 @@
 - `--format <text|json|sarif|github>`: Selects output format (`corpus` supports `text` and `json`; all other commands support all four).
 - `--output <PATH>` / `-o <PATH>`: Writes the rendered report to `PATH`. For `audit` and `drift`, `PATH` must lie outside the audited bundle directory.
 - `--no-exec`: Skips Python subprocess execution of `Attested Computation` blocks during `audit`. Concepts claiming an attested result emit `UNATTESTED_CLAIM`.
-- `--timing`: Includes wall-clock `elapsed_ms` on executed computations (omitted by default for byte-identical determinism).
+- `--allow-empty`: Allows `audit` to exit `0` on a bundle with zero parsed concepts instead of failing with `EMPTY_BUNDLE`.
+- `--timing`: Includes wall-clock `elapsed_ms` on executed computations (omitted by default for byte-identical determinism). Every JSON command output carries `"schema_version": "1"`.
 - `--attest`: Prints an in-toto Statement for each computation verdict after the report. Statements are deterministic and byte-identical across runs for the same verdict.
 - `--attest-dsse`: Prints each Statement wrapped in a DSSE envelope (empty signature list, signing is the caller's step) instead of the bare Statement. Takes precedence over `--attest`. Both attest flags require the text format on stdout unless the report goes to an `--output` path.
 
@@ -43,7 +44,7 @@
 
 ## Finding code summary
 
-### OKF bundle audit (`12` codes)
+### OKF bundle audit (`13` codes)
 
 | Code | Trigger |
 | --- | --- |
@@ -59,6 +60,7 @@
 | `UNRESOLVED_CITATION` | Markdown body cites `[^label]` with no matching `sources[].id` |
 | `MISSING_SOURCE` | In-bundle `sources[].resource` file does not exist in the bundle inventory |
 | `SOURCE_DRIFT` | On-disk file SHA-256 digest differs from `sources[].sha256` |
+| `EMPTY_BUNDLE` | Bundle contains zero parsed concepts (unless `--allow-empty` is supplied) |
 
 ### Cross-ecosystem semantic grading (`6` codes)
 

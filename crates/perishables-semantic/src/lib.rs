@@ -9,7 +9,7 @@
 //! - Apache Ossie documents in JSON via [`read_ossie_definition`] and YAML via [`read_ossie_yaml`]
 //! - Snowflake semantic views via [`read_snowflake_definition`]
 //! - Databricks Genie serialized spaces via [`read_databricks_definition`]
-//! - Cube models as meta JSON via [`read_cube_definition`], YAML via [`read_cube_yaml`], and JS via [`read_cube_js`]
+//! - Cube models as meta JSON via [`read_cube_definition`], YAML via [`read_cube_yaml`], JS via [`read_cube_js`], and multi-file projects via [`read_cube_project`]
 //! - Looker models as API JSON via [`read_looker_definition`] and native LookML via [`read_lookml_definition`] and [`read_lookml_project`]
 //! - AtScale model exports via [`read_atscale_definition`]
 //!
@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use perishables_core::AuditClock;
 
 pub use atscale::read_atscale_definition;
-pub use cube::{read_cube_definition, read_cube_js, read_cube_yaml};
+pub use cube::{read_cube_definition, read_cube_js, read_cube_project, read_cube_yaml};
 pub use databricks::read_databricks_definition;
 pub use json::{Json, parse as parse_json};
 pub use looker::read_looker_definition;

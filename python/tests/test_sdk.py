@@ -183,17 +183,40 @@ class PerishablesSdkTests(unittest.TestCase):
         self.assertFalse(dangling.passed)
         self.assertEqual([f.code for f in dangling.findings], ["DANGLING_RELATIONSHIP"])
 
-        batch = perishables.grade_cube(
+        proj = perishables.grade_cube(
             [
                 SEMANTIC_FIXTURES / "cube-clean.json",
                 SEMANTIC_FIXTURES / "cube-dangling.js",
             ]
         )
-        self.assertFalse(batch.passed)
-        self.assertEqual(batch.command, "grade")
-        self.assertEqual(len(batch.reports), 2)
-        self.assertTrue(batch.reports[0].passed)
-        self.assertFalse(batch.reports[1].passed)
+        self.assertFalse(proj.passed)
+        self.assertEqual(proj.command, "grade-cube")
+        self.assertEqual(proj.ecosystem, "cube")
+        self.assertTrue(any(f.code == "DANGLING_RELATIONSHIP" for f in proj.findings))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            orders = root / "orders.yaml"
+            customers = root / "customers.js"
+            orders.write_text(
+                "cubes:\n"
+                "  - name: orders\n"
+                "    measures:\n"
+                "      - name: revenue\n"
+                "        type: sum\n"
+                "    joins:\n"
+                "      - name: customers\n"
+                "        relationship: many_to_one\n",
+                encoding="utf-8",
+            )
+            customers.write_text(
+                "cube(`customers`, { dimensions: { region: { type: `string` } } });\n",
+                encoding="utf-8",
+            )
+            clean_proj = perishables.grade_cube([orders, customers])
+            self.assertTrue(clean_proj.passed)
+            self.assertEqual(clean_proj.command, "grade-cube")
+            self.assertEqual(clean_proj.findings, ())
 
     def test_grade_looker_single_and_project_scope(self) -> None:
         clean = perishables.grade_looker(SEMANTIC_FIXTURES / "lookml-clean.lookml")
@@ -442,6 +465,38 @@ class PerishablesSdkTests(unittest.TestCase):
         )
         self.assertEqual(delegated.returncode, 0, delegated.stderr)
         self.assertEqual(delegated.stdout.strip(), f"perishables {perishables.__version__}")
+
+    def test_empty_bundle_fails_by_default_and_passes_with_allow_empty(self) -> None:
+        empty_dir = CORPUS_FIXTURES / "t10-empty-bundle"
+        rep = perishables.audit(empty_dir, as_of="2026-11-20", no_exec=True)
+        self.assertFalse(rep.passed)
+        self.assertEqual(rep.exit_code, 1)
+        self.assertEqual(rep.schema_version, "1")
+        self.assertEqual([f.code for f in rep.findings], ["EMPTY_BUNDLE"])
+
+        allowed = perishables.audit(
+            empty_dir, as_of="2026-11-20", no_exec=True, allow_empty=True
+        )
+        self.assertTrue(allowed.passed)
+        self.assertEqual(allowed.exit_code, 0)
+
+        bin_path = perishables.find_binary()
+        r1 = subprocess.run(
+            [bin_path, "audit", str(empty_dir), "--as-of", "2026-11-20", "--format", "json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        r2 = subprocess.run(
+            [bin_path, "audit", str(empty_dir), "--as-of", "2026-11-20", "--format", "json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(r1.returncode, 1)
+        self.assertEqual(r1.stdout, r2.stdout)
 
 
 if __name__ == "__main__":

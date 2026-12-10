@@ -40,6 +40,49 @@ pub fn read_cube_yaml(text: &str) -> Result<Definition, String> {
     Ok(definition_from(&root))
 }
 
+/// Parse a multi-file Cube project (`.yml`/`.yaml`, `.js`, `.json`) into a single
+/// [`Definition`] so cross-cube joins and views resolve project-wide.
+pub fn read_cube_project(files: &[(String, String)]) -> Result<Definition, String> {
+    if files.is_empty() {
+        return Err("Cube project has no input files".to_string());
+    }
+    let mut merged = Definition::default();
+    for (path, text) in files {
+        let mut part = if path.ends_with(".yaml") || path.ends_with(".yml") {
+            read_cube_yaml(text).map_err(|e| format!("cannot parse {path}: {e}"))?
+        } else if path.ends_with(".js") {
+            read_cube_js(text).map_err(|e| format!("cannot parse {path}: {e}"))?
+        } else {
+            read_cube_definition(text).map_err(|e| format!("cannot parse {path}: {e}"))?
+        };
+        for d in &mut part.dimensions {
+            if d.file.is_none() {
+                d.file = Some(path.clone());
+            }
+        }
+        for m in &mut part.metrics {
+            if m.file.is_none() {
+                m.file = Some(path.clone());
+            }
+        }
+        for r in &mut part.relationships {
+            if r.file.is_none() {
+                r.file = Some(path.clone());
+            }
+        }
+        merged.model_names.extend(part.model_names);
+        merged.measures.extend(part.measures);
+        merged.dimensions.extend(part.dimensions);
+        merged.metrics.extend(part.metrics);
+        merged.relationships.extend(part.relationships);
+        merged.qualified_fields.extend(part.qualified_fields);
+        merged.attributes.extend(part.attributes);
+        merged.aliases.extend(part.aliases);
+        merged.ai_contexts.extend(part.ai_contexts);
+    }
+    Ok(merged)
+}
+
 /// Parse a Cube model file in JavaScript form into the
 /// grading model, over the JS subset reader. In the JS
 /// form, measures, dimensions, and joins are objects keyed
@@ -199,6 +242,7 @@ fn collect_members(item: &Json, model: &str, def: &mut Definition) {
     if let Some(measures) = item.get("measures").and_then(Json::as_list) {
         for measure in measures {
             let name = short_name(&text_of(measure, "name"));
+            def.qualified_fields.push(format!("{model}.{name}"));
             collect_context(measure, &format!("measure {model}.{name}"), def);
             def.measures.push(Measure {
                 name,
@@ -211,6 +255,7 @@ fn collect_members(item: &Json, model: &str, def: &mut Definition) {
     if let Some(dims) = item.get("dimensions").and_then(Json::as_list) {
         for dim in dims {
             let name = short_name(&text_of(dim, "name"));
+            def.qualified_fields.push(format!("{model}.{name}"));
             collect_context(dim, &format!("dimension {model}.{name}"), def);
             def.dimensions.push(Dimension {
                 name,
