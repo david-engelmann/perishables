@@ -551,7 +551,7 @@ fn format_outputs_json(tool_cmd: &str, items: &[OutputItem<'_>], notes_list: &[S
         })
         .collect();
     let sarif = format!(
-        r#"{{"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json","runs":[{{"tool":{{"driver":{{"name":"perishables","version":"0.3.0"}}}},"results":[{}]}}]}}"#,
+        r#"{{"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json","runs":[{{"tool":{{"driver":{{"name":"perishables","version":"0.4.0"}}}},"results":[{}]}}]}}"#,
         sarif_results.join(",")
     );
 
