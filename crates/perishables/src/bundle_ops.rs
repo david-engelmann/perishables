@@ -228,9 +228,14 @@ pub fn refresh_hashes(bundle_root: &Path, check_only: bool) -> Result<RefreshRep
                 continue;
             }
             if !in_sources {
-                if trimmed == "sources:" {
-                    in_sources = true;
-                    sources_indent = indent;
+                if indent == 0 && (trimmed == "sources:" || trimmed.starts_with("sources: ")) {
+                    if trimmed == "sources:" {
+                        in_sources = true;
+                        sources_indent = indent;
+                    } else {
+                        // Inline flow value (`sources: [...]` or `sources: []`): leave untouched.
+                        break;
+                    }
                 }
                 idx += 1;
                 continue;
@@ -349,4 +354,33 @@ pub fn refresh_hashes(bundle_root: &Path, check_only: bool) -> Result<RefreshRep
         checked_sources,
         updates,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn refresh_hashes_ignores_flow_sources_and_nested_sources_keys() {
+        let dir = std::env::temp_dir().join(format!(
+            "perishables-bundle-ops-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("concepts")).expect("mkdir");
+        std::fs::write(dir.join("index.md"), "---\nokf_version: \"0.3\"\n---\n").expect("index");
+        let md = "---\nid: metrics/flow\ntype: Metric\nparameters:\n  sources: nested_ignored\nsources: []\n---\n\nFlow-style empty sources.\n";
+        std::fs::write(dir.join("concepts/flow.md"), md).expect("concept");
+
+        let report = refresh_hashes(&dir, false).expect("refresh succeeds");
+        assert_eq!(report.checked_sources, 0);
+        assert!(report.updates.is_empty());
+        let after = std::fs::read_to_string(dir.join("concepts/flow.md")).expect("read back");
+        assert_eq!(after, md);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

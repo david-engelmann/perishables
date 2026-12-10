@@ -43,11 +43,11 @@ Reads semantic view YAML exported via `SYSTEM$READ_YAML_FROM_SEMANTIC_VIEW`. Tab
 
 ### Databricks Genie (`grade-databricks`)
 
-Reads exported or API-fetched `serialized_space` JSON. Unity Catalog `data_sources.tables` and `column_configs` map to models and dimensions, `benchmarks.questions` and `instructions.example_question_sqls` map to `ground_truth`, and `config.sample_questions` map to `unverifiable_questions`. Live warehouse SQL execution and unexported OntoRank scores stay outside offline grading.
+Reads exported or API-fetched `serialized_space` JSON. Unity Catalog `data_sources.tables` and `column_configs` map to models and dimensions, `instructions.join_specs` maps to table relationships, `benchmarks.questions` and `instructions.example_question_sqls` map to `ground_truth`, and `config.sample_questions` map to `unverifiable_questions`. Live warehouse SQL execution and unexported OntoRank scores stay outside offline grading.
 
 ### Cube (`grade-cube`)
 
-Reads REST `/v1/meta` JSON, YAML model files, and JavaScript `cube(...)` and `view(...)` files. Cube joins map to relationships, `meta.ai_context` character counts are checked against the 2,000-character truncation limit, and JS `view` `includes` and `excludes` selections validate against qualified `cube.member` fields. Arbitrary JavaScript functions or computed keys outside the declarative subset return reader errors rather than partial grades.
+Reads REST `/v1/meta` JSON, YAML model files, JavaScript `cube(...)` and `view(...)` files, and multi-file Cube projects spanning `.yml`, `.yaml`, `.js`, and `.json` files. Cube joins map to relationships, `meta.ai_context` character counts are checked against the 2,000-character truncation limit, and JS `view` `includes` and `excludes` selections validate against qualified `cube.member` fields across all project files. Arbitrary JavaScript functions or computed keys outside the declarative subset return reader errors rather than partial grades.
 
 ### Looker and LookML (`grade-looker`)
 

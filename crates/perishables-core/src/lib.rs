@@ -157,6 +157,9 @@ pub enum FindingCode {
     /// behind it is missing, non-deterministic, failed, or outside
     /// the executable profile.
     UnattestedClaim,
+    /// A bundle contains zero Open Knowledge Format concepts (unless
+    /// `--allow-empty` is explicitly supplied).
+    EmptyBundle,
 }
 
 impl FindingCode {
@@ -175,6 +178,7 @@ impl FindingCode {
             FindingCode::AttestedResultMismatch => "ATTESTED_RESULT_MISMATCH",
             FindingCode::SourceDrift => "SOURCE_DRIFT",
             FindingCode::UnattestedClaim => "UNATTESTED_CLAIM",
+            FindingCode::EmptyBundle => "EMPTY_BUNDLE",
         }
     }
 }
@@ -298,6 +302,11 @@ pub fn check_provenance(bundle: &Bundle) -> Vec<Finding> {
 /// Check source drift against recorded SHA-256 content hashes.
 pub fn check_drift(bundle: &Bundle) -> Vec<Finding> {
     checks::check_drift(bundle)
+}
+
+/// Fail closed when a bundle contains zero OKF concept files.
+pub fn check_empty(bundle: &Bundle) -> Vec<Finding> {
+    checks::check_empty(bundle)
 }
 
 /// One piece of information reported without tripping the audit gate.

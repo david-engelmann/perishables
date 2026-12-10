@@ -1,0 +1,4 @@
+fixture = "t10-empty-bundle"
+taxonomy = "T10"
+expect = "fail"
+expected_finding = "EMPTY_BUNDLE"

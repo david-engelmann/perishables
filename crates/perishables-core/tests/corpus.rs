@@ -13,8 +13,8 @@
 use std::path::PathBuf;
 
 use perishables_core::{
-    AuditClock, Bundle, FindingCode, Tier, check_currency, check_drift, check_freshness,
-    check_provenance, check_supersession, recompute_tier,
+    AuditClock, Bundle, FindingCode, Tier, check_currency, check_drift, check_empty,
+    check_freshness, check_provenance, check_supersession, recompute_tier,
 };
 
 fn corpus_fixture(name: &str) -> PathBuf {
@@ -33,6 +33,7 @@ fn all_findings(bundle: &Bundle) -> Vec<perishables_core::Finding> {
     findings.extend(check_freshness(bundle, &clock()));
     findings.extend(check_provenance(bundle));
     findings.extend(check_drift(bundle));
+    findings.extend(check_empty(bundle));
     findings
 }
 
@@ -282,7 +283,7 @@ fn exact_code_sets_for_must_fail_fixtures() {
     // the wrong rule, so presence is not enough. Each must fail
     // fixture must produce exactly its labelled code set from the
     // library checks, no more and no less.
-    let cases: [(&str, &[&str]); 13] = [
+    let cases: [(&str, &[&str]); 14] = [
         ("t1-lapsed", &["LAPSED_VERIFICATION"]),
         ("t2-cycle-two", &["SUPERSESSION_CYCLE"]),
         ("t2-cycle-three", &["SUPERSESSION_CYCLE"]),
@@ -299,6 +300,7 @@ fn exact_code_sets_for_must_fail_fixtures() {
         ("t8-malformed-verification", &["MALFORMED_VERIFICATION"]),
         ("t8-malformed-stale-after", &["UNPARSEABLE_STALE_AFTER"]),
         ("t9-source-drift", &["SOURCE_DRIFT"]),
+        ("t10-empty-bundle", &["EMPTY_BUNDLE"]),
     ];
     for (name, expected) in cases {
         let bundle = load(name);

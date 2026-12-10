@@ -46,6 +46,7 @@ const EXPECTED_FLAGS: &[&str] = &[
     "--format",
     "--output",
     "--no-exec",
+    "--allow-empty",
     "--timing",
     "--ecosystem",
     "--changed-at",

@@ -25,7 +25,7 @@
 //! Metric view synonyms live in a separate YAML surface with
 //! its own reader when that slice is built.
 
-use super::{Definition, Dimension, GroundTruth, Json, opt_text_of, text_of};
+use super::{Definition, Dimension, GroundTruth, Json, Relationship, opt_text_of, text_of};
 
 /// Parse serialized space JSON text into the grading model.
 pub fn read_databricks_definition(text: &str) -> Result<Definition, String> {
@@ -51,6 +51,32 @@ pub fn read_databricks_definition(text: &str) -> Result<Definition, String> {
                         line: None,
                     });
                 }
+            }
+        }
+    }
+    if let Some(joins) = root
+        .get("instructions")
+        .and_then(|i| i.get("join_specs"))
+        .and_then(Json::as_list)
+    {
+        for (index, join) in joins.iter().enumerate() {
+            let left = join
+                .get("left")
+                .map(|v| text_of(v, "identifier"))
+                .unwrap_or_default();
+            let right = join
+                .get("right")
+                .map(|v| text_of(v, "identifier"))
+                .unwrap_or_default();
+            if !left.is_empty() || !right.is_empty() {
+                let name = opt_text_of(join, "id").unwrap_or_else(|| format!("join-{index}"));
+                def.relationships.push(Relationship {
+                    name,
+                    left_table: left,
+                    right_table: right,
+                    file: None,
+                    line: None,
+                });
             }
         }
     }

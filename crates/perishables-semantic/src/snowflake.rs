@@ -34,6 +34,9 @@ use super::{
 pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
     let root = super::yaml::parse(text)?;
     let mut def = Definition::default();
+    let mut table_has_columns: std::collections::BTreeSet<String> =
+        std::collections::BTreeSet::new();
+    let mut pending_metrics: Vec<(String, String, Option<String>, Option<String>)> = Vec::new();
     if let Some(tables) = root.get("tables").and_then(Json::as_list) {
         for table in tables {
             let table_name = text_of(table, "name");
@@ -42,6 +45,9 @@ pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
             if let Some(facts) = table.get("facts").and_then(Json::as_list) {
                 for fact in facts {
                     let name = text_of(fact, "name");
+                    table_has_columns.insert(table_name.clone());
+                    def.qualified_fields.push(format!("{table_name}.{name}"));
+                    record_simple_expr_col(fact, &table_name, &mut def);
                     collect_synonyms(fact, &format!("fact {table_name}.{name}"), &mut def);
                     def.measures.push(Measure {
                         name,
@@ -55,6 +61,9 @@ pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
                 if let Some(dims) = table.get(key).and_then(Json::as_list) {
                     for dim in dims {
                         let name = text_of(dim, "name");
+                        table_has_columns.insert(table_name.clone());
+                        def.qualified_fields.push(format!("{table_name}.{name}"));
+                        record_simple_expr_col(dim, &table_name, &mut def);
                         collect_synonyms(dim, &format!("dimension {table_name}.{name}"), &mut def);
                         def.dimensions.push(Dimension {
                             name,
@@ -72,27 +81,70 @@ pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
                 for metric in metrics {
                     let name = text_of(metric, "name");
                     collect_synonyms(metric, &format!("metric {table_name}.{name}"), &mut def);
-                    def.metrics.push(Metric {
+                    pending_metrics.push((
+                        table_name.clone(),
                         name,
-                        label: None,
-                        description: opt_text_of(metric, "description"),
-                        kind: "snowflake".to_string(),
-                        measure_refs: Vec::new(),
+                        opt_text_of(metric, "description"),
+                        opt_text_of(metric, "expr"),
+                    ));
+                }
+            }
+        }
+    }
+    for (table_name, name, description, expr) in pending_metrics {
+        let mut measure_refs = Vec::new();
+        if let Some(expr_text) = &expr {
+            collect_qualified_table_refs(expr_text, &table_has_columns, &mut measure_refs);
+        }
+        def.metrics.push(Metric {
+            name,
+            label: None,
+            description,
+            kind: "snowflake".to_string(),
+            measure_refs,
+            metric_refs: Vec::new(),
+            model: Some(table_name),
+            file: None,
+            line: None,
+        });
+    }
+    if let Some(rels) = root.get("relationships").and_then(Json::as_list) {
+        for rel in rels {
+            let rel_name = text_of(rel, "name");
+            let left_table = text_of(rel, "left_table");
+            let right_table = text_of(rel, "right_table");
+            if let Some(cols) = rel.get("relationship_columns").and_then(Json::as_list) {
+                let mut refs = Vec::new();
+                for pair in cols {
+                    let lc = text_of(pair, "left_column");
+                    let rc = text_of(pair, "right_column");
+                    if !lc.is_empty() && table_has_columns.contains(&left_table) {
+                        refs.push(format!("{left_table}.{lc}"));
+                    }
+                    if !rc.is_empty() && table_has_columns.contains(&right_table) {
+                        refs.push(format!("{right_table}.{rc}"));
+                    }
+                }
+                if !refs.is_empty() {
+                    refs.sort();
+                    refs.dedup();
+                    def.metrics.push(Metric {
+                        name: rel_name.clone(),
+                        label: Some(format!("relationship:{rel_name}")),
+                        description: Some("Relationship join column references.".to_string()),
+                        kind: "view_selection".to_string(),
+                        measure_refs: refs,
                         metric_refs: Vec::new(),
-                        model: Some(table_name.clone()),
+                        model: None,
                         file: None,
                         line: None,
                     });
                 }
             }
-        }
-    }
-    if let Some(rels) = root.get("relationships").and_then(Json::as_list) {
-        for rel in rels {
             def.relationships.push(Relationship {
-                name: text_of(rel, "name"),
-                left_table: text_of(rel, "left_table"),
-                right_table: text_of(rel, "right_table"),
+                name: rel_name,
+                left_table,
+                right_table,
                 file: None,
                 line: None,
             });
@@ -119,6 +171,40 @@ pub fn read_snowflake_definition(text: &str) -> Result<Definition, String> {
         }
     }
     Ok(def)
+}
+
+fn is_ident(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn record_simple_expr_col(item: &Json, table_name: &str, def: &mut Definition) {
+    if let Some(expr) = opt_text_of(item, "expr") {
+        let trimmed = expr.trim();
+        let col = trimmed
+            .strip_prefix(&format!("{table_name}."))
+            .unwrap_or(trimmed);
+        if is_ident(col) {
+            def.qualified_fields.push(format!("{table_name}.{col}"));
+        }
+    }
+}
+
+fn collect_qualified_table_refs(
+    expr: &str,
+    tables: &std::collections::BTreeSet<String>,
+    out: &mut Vec<String>,
+) {
+    for raw_tok in expr.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.') {
+        let tok = raw_tok.trim_matches('.');
+        if let Some((tbl, col)) = tok.split_once('.')
+            && tables.contains(tbl)
+            && is_ident(col)
+        {
+            out.push(format!("{tbl}.{col}"));
+        }
+    }
+    out.sort();
+    out.dedup();
 }
 
 fn collect_synonyms(item: &Json, owner: &str, def: &mut Definition) {

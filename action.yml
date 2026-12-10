@@ -38,6 +38,10 @@ inputs:
     description: "Set to true to disable Python execution of Attested Computations during audit"
     required: false
     default: "false"
+  allow-empty:
+    description: "Set to true to allow audit to pass on bundles containing zero OKF concepts"
+    required: false
+    default: "false"
   version:
     description: "Release tag of perishables to install (for example v0.3.0), or build-from-source when empty"
     required: false
@@ -149,6 +153,7 @@ runs:
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_OUTPUT: ${{ inputs.output }}
         INPUT_NO_EXEC: ${{ inputs.no-exec }}
+        INPUT_ALLOW_EMPTY: ${{ inputs.allow-empty }}
       run: |
         set -euo pipefail
         ARGS=("${INPUT_COMMAND}")
@@ -180,4 +185,29 @@ runs:
         if [ "${INPUT_NO_EXEC}" = "true" ]; then
           ARGS+=("--no-exec")
         fi
+        if [ "${INPUT_ALLOW_EMPTY}" = "true" ]; then
+          ARGS+=("--allow-empty")
+        fi
+        set +e
         perishables "${ARGS[@]}"
+        EXIT_CODE=$?
+        set -e
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          case "${EXIT_CODE}" in
+            0) VERDICT="PASS" ;;
+            1) VERDICT="FAIL (gate findings)" ;;
+            *) VERDICT="ERROR (usage/parse)" ;;
+          esac
+          {
+            echo "### perishables"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Command | \`${INPUT_COMMAND}\` |"
+            echo "| Path | \`${INPUT_PATH}\` |"
+            echo "| Format | \`${INPUT_FORMAT}\` |"
+            echo "| Verdict | **${VERDICT}** |"
+            echo "| Exit code | \`${EXIT_CODE}\` |"
+          } >> "${GITHUB_STEP_SUMMARY}"
+        fi
+        exit "${EXIT_CODE}"

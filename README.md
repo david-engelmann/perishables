@@ -148,7 +148,7 @@ perishables grade-looker views/orders.view.lookml models/sales.model.lookml
 perishables grade-dbt target/manifest.json
 perishables grade model.yaml views/orders.view.lookml --format sarif --output semantic.sarif
 
-# Run the built-in 21-fixture self-verification gate
+# Run the built-in 22-fixture self-verification gate
 perishables corpus --format json
 ```
 
@@ -187,13 +187,28 @@ perishables init ./my-bundle --as-of 2026-12-09
 # Verify or refresh recorded source SHA-256 hashes (usable via .pre-commit-hooks.yaml)
 perishables refresh-hashes ./my-bundle --check
 
-# Serve perishables_audit, perishables_drift, and perishables_grade over MCP JSON-RPC 2.0 stdio
+# Serve 6 MCP tools (perishables_audit, perishables_drift, perishables_grade,
+# perishables_audit_osi, perishables_refresh_hashes, perishables_init)
+# and the perishables://taxonomy resource over JSON-RPC 2.0 stdio
 perishables mcp
+```
+
+All JSON outputs carry `"schema_version": "1"` and sort findings deterministically for byte-identical output across repeated runs. Add this snippet to Claude Desktop, Cursor, or Antigravity MCP config:
+
+```json
+{
+  "mcpServers": {
+    "perishables": {
+      "command": "perishables",
+      "args": ["mcp"]
+    }
+  }
+}
 ```
 
 ---
 
-## Complete Finding Taxonomy (25 Deterministic Codes)
+## Complete Finding Taxonomy (26 Deterministic Codes)
 
 All finding codes are closed under semantic versioning and mapped 1-to-1 to fixtures in [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md):
 
@@ -213,6 +228,7 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | `SOURCE_DRIFT` | On-disk FIPS 180-4 SHA-256 digest of a bundled source file differs from recorded `sources[].sha256`. |
 | `ATTESTED_RESULT_MISMATCH` | Sandboxed Python `Attested Computation` output differs from `claimed_result`. |
 | `UNATTESTED_CLAIM` | Concept claims an attested result whose computation is missing, outside the deterministic profile, non-deterministic, failed at execution, or skipped via `--no-exec`. |
+| `EMPTY_BUNDLE` | Audited OKF bundle contains zero parsed concept files (bypassable only with explicit `--allow-empty`). |
 
 ### Cross-Ecosystem Semantic Findings (`perishables-semantic`)
 

@@ -682,3 +682,72 @@ fn init_and_refresh_hashes_roundtrip() {
     let _ = std::fs::remove_dir_all(&escape_root);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn empty_bundle_fails_by_default_and_passes_with_allow_empty_and_json_is_deterministic() {
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus/fixtures/t10-empty-bundle");
+    let path = fixture.to_str().expect("utf8 path");
+
+    let fail_one = run_cli(&["audit", path, "--as-of", "2026-11-20", "--format", "json"]);
+    let fail_two = run_cli(&["audit", path, "--as-of", "2026-11-20", "--format", "json"]);
+    assert_eq!(fail_one.status.code(), Some(1));
+    assert_eq!(fail_two.status.code(), Some(1));
+    assert_eq!(
+        fail_one.stdout, fail_two.stdout,
+        "JSON output across repeated runs must be byte-identical"
+    );
+    let stdout = String::from_utf8_lossy(&fail_one.stdout);
+    assert!(stdout.contains("\"schema_version\": \"1\""), "{stdout}");
+    assert!(stdout.contains("\"EMPTY_BUNDLE\""), "{stdout}");
+
+    let allow_out = run_cli(&[
+        "audit",
+        path,
+        "--as-of",
+        "2026-11-20",
+        "--allow-empty",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(
+        allow_out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&allow_out.stdout)
+    );
+}
+
+#[test]
+fn multi_file_cube_project_grades_cleanly_via_cli() {
+    let dir = temp_path("cube-proj");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir cube-proj");
+    let f1 = dir.join("orders.yml");
+    let f2 = dir.join("customers.yml");
+    std::fs::write(
+        &f1,
+        "cubes:\n  - name: orders\n    measures:\n      - name: total\n        description: Total\n    joins:\n      - name: customers\n",
+    )
+    .expect("write f1");
+    std::fs::write(
+        &f2,
+        "cubes:\n  - name: customers\n    dimensions:\n      - name: id\n        description: Customer ID\n",
+    )
+    .expect("write f2");
+
+    let out = run_cli(&[
+        "grade-cube",
+        f1.to_str().unwrap(),
+        f2.to_str().unwrap(),
+        "--format",
+        "json",
+    ]);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}

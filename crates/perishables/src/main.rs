@@ -17,8 +17,9 @@ use perishables::render::{
     render_grade, render_grade_batch, render_osi_audit,
 };
 use perishables_core::{
-    AuditClock, Bundle, Finding, TierReport, check_currency, check_drift, check_freshness,
-    check_provenance, check_supersession, info_notes, recompute_tier, sha256_hex, sort_findings,
+    AuditClock, Bundle, Finding, TierReport, check_currency, check_drift, check_empty,
+    check_freshness, check_provenance, check_supersession, info_notes, recompute_tier, sha256_hex,
+    sort_findings,
 };
 use perishables_semantic::Definition;
 
@@ -70,6 +71,7 @@ OPTIONS:
       --format <FORMAT>             Output format: text, json, sarif, github [default: text]
       --output <PATH>               Write report to PATH (must lie outside BUNDLE)
       --no-exec                     Skip Python execution of Attested Computations
+      --allow-empty                 Pass cleanly when the bundle contains zero OKF concepts
       --timing                      Include wall-clock elapsed_ms on executed computations
       --attest                      Print an in-toto Statement for each computation verdict after the report
       --attest-dsse                 Print each Statement in a DSSE envelope instead (takes precedence over --attest)
@@ -177,10 +179,10 @@ USAGE:
         ),
         "grade-cube" => Some(
             "\
-perishables grade-cube - Grade a Cube meta JSON, YAML model, or JS model
+perishables grade-cube - Grade a Cube meta JSON, YAML model, or multi-file project
 
 USAGE:
-  perishables grade-cube <META.JSON|MODEL.YAML|MODEL.JS> [--format text|json|sarif|github] [--output <PATH>]
+  perishables grade-cube <META.JSON|MODEL.YAML|MODEL.JS...> [--format text|json|sarif|github] [--output <PATH>]
 ",
         ),
         "grade-looker" => Some(
@@ -443,6 +445,7 @@ fn default_findings(
     bundle: &Bundle,
     clock: &AuditClock,
     reports: &[ComputationReport],
+    allow_empty: bool,
 ) -> Vec<Finding> {
     let mut findings = check_currency(bundle, clock);
     findings.extend(check_supersession(bundle));
@@ -450,6 +453,9 @@ fn default_findings(
     findings.extend(check_provenance(bundle));
     findings.extend(check_drift(bundle));
     findings.extend(findings_from_reports(reports));
+    if !allow_empty {
+        findings.extend(check_empty(bundle));
+    }
     sort_findings(&mut findings);
     findings
 }
@@ -463,6 +469,7 @@ fn audit(args: &[String]) -> ExitCode {
     let mut format = OutputFormat::Text;
     let mut output: Option<PathBuf> = None;
     let mut no_exec = false;
+    let mut allow_empty = false;
     let mut timing = false;
     let mut attest = false;
     let mut attest_dsse = false;
@@ -505,6 +512,13 @@ fn audit(args: &[String]) -> ExitCode {
                         return ExitCode::from(2);
                     }
                     no_exec = true;
+                }
+                "--allow-empty" => {
+                    if inline.is_some() {
+                        eprintln!("--allow-empty takes no value");
+                        return ExitCode::from(2);
+                    }
+                    allow_empty = true;
                 }
                 "--timing" => {
                     if inline.is_some() {
@@ -579,7 +593,7 @@ fn audit(args: &[String]) -> ExitCode {
     // Execute computations at most once per audit invocation.
     let reports = run_computations(&bundle, &exec_cfg);
     let notes = info_notes(&bundle, &clock);
-    let findings = default_findings(&bundle, &clock, &reports);
+    let findings = default_findings(&bundle, &clock, &reports, allow_empty);
     let rendered = render_audit(
         format,
         bundle_path,
@@ -909,16 +923,7 @@ fn load_semantic_definition(
 ) -> Result<Definition, ExitCode> {
     let mut def: Definition = if ecosystem == "looker" && is_lookml_path(&paths[0]) {
         if paths.len() > 1 {
-            let mut files = Vec::with_capacity(paths.len());
-            for p in paths {
-                match std::fs::read_to_string(p) {
-                    Ok(text) => files.push((p.clone(), text)),
-                    Err(err) => {
-                        eprintln!("cannot read {p}: {err}");
-                        return Err(ExitCode::from(2));
-                    }
-                }
-            }
+            let files = read_project_files(paths)?;
             perishables_semantic::read_lookml_project(&files).map_err(|err| {
                 eprintln!("cannot parse LookML project: {err}");
                 ExitCode::from(2)
@@ -926,6 +931,12 @@ fn load_semantic_definition(
         } else {
             read_single(&paths[0], perishables_semantic::read_lookml_definition)?
         }
+    } else if ecosystem == "cube" && paths.len() > 1 {
+        let files = read_project_files(paths)?;
+        perishables_semantic::read_cube_project(&files).map_err(|err| {
+            eprintln!("cannot parse Cube project: {err}");
+            ExitCode::from(2)
+        })?
     } else {
         let p = &paths[0];
         let reader: fn(&str) -> Result<Definition, String> = match ecosystem {
@@ -1051,13 +1062,19 @@ fn grade_unified(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
 
-    // Group LookML files together for project-scoped resolution while grading
-    // each non-LookML definition file individually in deterministic argument order.
+    // Group LookML files and multi-file Cube projects together for
+    // cross-file resolution while grading individual files in argument order.
     let mut lookml_files: Vec<String> = Vec::new();
+    let mut cube_files: Vec<String> = Vec::new();
     let mut other_files: Vec<String> = Vec::new();
     for p in &paths {
         if is_lookml_path(p) && explicit_eco.is_none_or(|(e, _)| e == "looker") {
             lookml_files.push(p.clone());
+        } else if explicit_eco.is_some_and(|(e, _)| e == "cube")
+            || (explicit_eco.is_none()
+                && detect_ecosystem_single(p).is_some_and(|(e, _)| e == "cube"))
+        {
+            cube_files.push(p.clone());
         } else {
             other_files.push(p.clone());
         }
@@ -1075,6 +1092,22 @@ fn grade_unified(args: &[String]) -> ExitCode {
             tag: "GRADE-LOOKER".to_string(),
             ecosystem: "looker".to_string(),
             primary_file: lookml_files[0].clone(),
+            def,
+            findings,
+            notes: found_notes,
+        });
+    }
+    if !cube_files.is_empty() {
+        let def = match load_semantic_definition(&cube_files, "cube", None) {
+            Ok(d) => d,
+            Err(c) => return c,
+        };
+        let findings = perishables_semantic::grade(&def);
+        let found_notes = perishables_semantic::notes(&def);
+        batch.push(GradeBatchEntry {
+            tag: "GRADE-CUBE".to_string(),
+            ecosystem: "cube".to_string(),
+            primary_file: cube_files[0].clone(),
             def,
             findings,
             notes: found_notes,
@@ -1289,7 +1322,8 @@ fn grade_ecosystem_inner(args: &[String], ecosystem: &str, tag: &str) -> ExitCod
         return ExitCode::from(2);
     }
 
-    let allow_multi = ecosystem == "looker" && paths.iter().all(|p| is_lookml_path(p));
+    let allow_multi =
+        (ecosystem == "looker" && paths.iter().all(|p| is_lookml_path(p))) || ecosystem == "cube";
     if paths.len() > 1 && !allow_multi {
         eprintln!("unexpected positional argument {}", paths[1]);
         return ExitCode::from(2);
@@ -1319,6 +1353,20 @@ fn grade_ecosystem_inner(args: &[String], ecosystem: &str, tag: &str) -> ExitCod
     } else {
         ExitCode::from(1)
     }
+}
+
+fn read_project_files(paths: &[String]) -> Result<Vec<(String, String)>, ExitCode> {
+    let mut files = Vec::with_capacity(paths.len());
+    for p in paths {
+        match std::fs::read_to_string(p) {
+            Ok(text) => files.push((p.clone(), text)),
+            Err(err) => {
+                eprintln!("cannot read {p}: {err}");
+                return Err(ExitCode::from(2));
+            }
+        }
+    }
+    Ok(files)
 }
 
 fn read_single(
@@ -1775,7 +1823,7 @@ fn corpus(args: &[String]) -> ExitCode {
             }
         };
         let reports = run_computations(&bundle, &exec_cfg);
-        let findings = default_findings(&bundle, &clock, &reports);
+        let findings = default_findings(&bundle, &clock, &reports, false);
         let after = hash_tree(&fixture);
 
         let codes: BTreeSet<String> = findings

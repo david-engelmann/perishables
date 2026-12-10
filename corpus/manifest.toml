@@ -5,7 +5,7 @@
 # release notes. Each fixture directory also carries its own
 # LABEL.toml with the same expectation in machine readable form.
 
-corpus_version = "0.2.2"
+corpus_version = "0.3.0"
 as_of = "2026-11-20"
 auditor_version_range = ">=0.1.0"
 
@@ -105,6 +105,12 @@ taxonomy = "T9"
 set = "gate"
 expect = "fail"
 expected_finding = "SOURCE_DRIFT"
+
+[[fixture]]
+name = "t10-empty-bundle"
+taxonomy = "T10"
+expect = "fail"
+expected_finding = "EMPTY_BUNDLE"
 
 [[fixture]]
 name = "clean-healthy-chain"

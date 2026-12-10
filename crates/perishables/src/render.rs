@@ -72,10 +72,15 @@ fn normalize_uri(path: &str) -> String {
 fn concept_uri(bundle_path: &str, concept_id: &str) -> String {
     let root = normalize_uri(bundle_path);
     let trimmed = root.trim_end_matches('/');
-    if trimmed.is_empty() || trimmed == "." {
-        format!("{concept_id}.md")
+    let rel = if concept_id == "<bundle>" {
+        "index"
     } else {
-        format!("{trimmed}/{concept_id}.md")
+        concept_id
+    };
+    if trimmed.is_empty() || trimmed == "." {
+        format!("{rel}.md")
+    } else {
+        format!("{trimmed}/{rel}.md")
     }
 }
 
@@ -162,6 +167,7 @@ fn rule_summary(code: &str) -> &'static str {
         }
         "SOURCE_DRIFT" => "Source file bytes disagree with recorded SHA-256 hash",
         "UNATTESTED_CLAIM" => "Concept claims an attested result without a verifiable computation",
+        "EMPTY_BUNDLE" => "Bundle contains zero Open Knowledge Format concepts",
         "DANGLING_METRIC_REFERENCE" => {
             "Semantic metric, view, or hierarchy references a missing field or measure"
         }
@@ -193,6 +199,54 @@ fn rule_summary(code: &str) -> &'static str {
         }
         _ => "Perishables trust or semantic integrity finding",
     }
+}
+
+/// Canonical JSON taxonomy resource (`perishables://taxonomy`) enumerating all
+/// OKF, semantic-layer, and OSI finding codes and their descriptions.
+pub fn taxonomy_json() -> String {
+    const CODES: &[(&str, &str)] = &[
+        ("LAPSED_VERIFICATION", "okf"),
+        ("MALFORMED_VERIFICATION", "okf"),
+        ("DANGLING_SUPERSEDED_BY", "okf"),
+        ("SUPERSESSION_CYCLE", "okf"),
+        ("SUPERSEDED_WITHOUT_DEPRECATED", "okf"),
+        ("STALE_BUT_STABLE", "okf"),
+        ("UNPARSEABLE_STALE_AFTER", "okf"),
+        ("UNRESOLVED_CITATION", "okf"),
+        ("MISSING_SOURCE", "okf"),
+        ("ATTESTED_RESULT_MISMATCH", "okf"),
+        ("SOURCE_DRIFT", "okf"),
+        ("UNATTESTED_CLAIM", "okf"),
+        ("EMPTY_BUNDLE", "okf"),
+        ("DANGLING_METRIC_REFERENCE", "semantic"),
+        ("NAME_COLLISION", "semantic"),
+        ("LAPSED_VERIFIED_QUERY", "semantic"),
+        ("DANGLING_RELATIONSHIP", "semantic"),
+        ("BENCHMARK_WITHOUT_ANSWER", "semantic"),
+        ("AMBIGUOUS_JOIN_PATH", "semantic"),
+        ("LEGACY_DOCUMENT_SHAPE", "osi"),
+        ("DANGLING_KEY_FIELD", "osi"),
+        ("DUPLICATE_KEY_FIELD", "osi"),
+        ("DANGLING_RELATIONSHIP_ENDPOINT", "osi"),
+        ("METRIC_SCOPE_VIOLATION", "osi"),
+        ("SHARED_NAMESPACE_COLLISION", "osi"),
+        ("SYNONYM_CLAIM_CONFLICT", "osi"),
+    ];
+    let mut out = String::from("{\n  \"schema_version\": \"1\",\n  \"codes\": [");
+    for (idx, (code, family)) in CODES.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        let _ = write!(
+            out,
+            "\n    {{\"code\": {}, \"family\": {}, \"description\": {}}}",
+            json_str(code),
+            json_str(family),
+            json_str(rule_summary(code))
+        );
+    }
+    out.push_str("\n  ]\n}\n");
+    out
 }
 
 /// Render an `audit` report in the requested [`OutputFormat`].
