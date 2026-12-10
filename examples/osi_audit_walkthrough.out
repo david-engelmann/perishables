@@ -28,7 +28,7 @@ $ perishables audit-osi crates/perishables-semantic/tests/fixtures/osi-dangling-
 {
   "schema_version": "1",
   "tool": "perishables",
-  "tool_version": "0.3.0",
+  "tool_version": "0.4.0",
   "command": "audit-osi",
   "ecosystem": "osi",
   "result": "FAIL",
