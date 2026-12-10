@@ -368,13 +368,14 @@ fn render_okf_timeline_svg(bundle: &Bundle, clock: AuditClock, findings: &[Findi
     };
     let _ = writeln!(
         svg,
-        r##"<text x="16" y="24" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="12" font-weight="700">AUDITCLOCK={}   VERDICT={verdict_label} ({} findings)</text>"##,
+        r##"<text x="16" y="24" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="12" font-weight="700">AUDITCLOCK={}   VERDICT={verdict_label} ({} {})</text>"##,
         clock.to_rfc3339(),
-        findings.len()
+        findings.len(),
+        finding_word(findings.len())
     );
     let _ = writeln!(
         svg,
-        r##"<text x="195" y="46" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">{WINDOW_START}</text><text x="455" y="46" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">dot = verified.at   bar = generated..stale_after</text><text x="702" y="46" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">{WINDOW_END}</text>"##
+        r##"<text x="195" y="46" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">{WINDOW_START}</text><text x="448" y="46" text-anchor="middle" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">dot = verified.at | bar = generated..stale_after</text><text x="702" y="46" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">{WINDOW_END}</text>"##
     );
 
     for (idx, concept) in bundle.concepts.iter().enumerate() {
@@ -396,6 +397,10 @@ fn render_okf_timeline_svg(bundle: &Bundle, clock: AuditClock, findings: &[Findi
     );
     svg.push_str("</svg>");
     svg
+}
+
+const fn finding_word(n: usize) -> &'static str {
+    if n == 1 { "finding" } else { "findings" }
 }
 
 struct GraphNode {
@@ -457,7 +462,7 @@ fn render_entity_graph_svg(title: &str, nodes: &[GraphNode], edges: &[GraphEdge]
         );
         let _ = writeln!(
             svg,
-            r##"<text x="{tx}" y="{ty}" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">{}</text>"##,
+            r##"<text x="{tx}" y="{ty}" fill="#b1bac4" font-family="ui-monospace,monospace" font-size="10">{}</text>"##,
             xml_escape(&node.subtitle),
             tx = x + 12,
             ty = y + 46
@@ -493,7 +498,12 @@ fn format_outputs_json(tool_cmd: &str, items: &[OutputItem<'_>], notes_list: &[S
     if items.is_empty() {
         let _ = writeln!(human, "PASS: 0 findings ({tool_cmd})");
     } else {
-        let _ = writeln!(human, "FAIL: {} findings ({tool_cmd})", items.len());
+        let _ = writeln!(
+            human,
+            "FAIL: {} {} ({tool_cmd})",
+            items.len(),
+            finding_word(items.len())
+        );
         for item in items {
             let loc = match item.line {
                 Some(l) => format!("{}:{l}", item.file),
@@ -723,7 +733,12 @@ fn evaluate_osi(files: &[VirtualFile]) -> String {
         })
         .collect();
     let svg = render_entity_graph_svg(
-        &format!("OSI MODEL: {} ({} findings)", model.name, findings.len()),
+        &format!(
+            "OSI MODEL: {} ({} {})",
+            model.name,
+            findings.len(),
+            finding_word(findings.len())
+        ),
         &nodes,
         &edges,
     );
@@ -872,7 +887,11 @@ pub fn evaluate_semantic_playground(ecosystem: &str, files_json: &str, changed_a
         })
         .collect();
     let svg = render_entity_graph_svg(
-        &format!("SEMANTIC GRAPH ({eco}) · {} findings", findings.len()),
+        &format!(
+            "SEMANTIC GRAPH ({eco}) · {} {}",
+            findings.len(),
+            finding_word(findings.len())
+        ),
         &nodes,
         &edges,
     );
