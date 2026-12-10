@@ -6,8 +6,8 @@ authors:
   - family-names: Engelmann
     given-names: David
     website: "https://github.com/david-engelmann"
-version: 0.3.0
-date-released: "2026-12-09"
+version: 0.4.0
+date-released: "2026-12-10"
 license: MIT OR Apache-2.0
 repository-code: "https://github.com/david-engelmann/perishables"
 url: "https://docs.rs/perishables-core"

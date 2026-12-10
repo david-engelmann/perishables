@@ -2,7 +2,7 @@
 # Install prebuilt perishables release binaries with mandatory SHA256SUMS verification.
 set -eu
 
-DEFAULT_VERSION="v0.3.0"
+DEFAULT_VERSION="v0.4.0"
 DEFAULT_BASE_URL="https://github.com/david-engelmann/perishables/releases"
 
 usage() {
@@ -13,7 +13,7 @@ USAGE:
   install.sh [OPTIONS]
 
 OPTIONS:
-  --version <vX.Y.Z>     Release tag to install (defaults to latest release or v0.3.0)
+  --version <vX.Y.Z>     Release tag to install (defaults to latest release or v0.4.0)
   --install-dir <DIR>    Destination directory (default: $INSTALL_DIR or $HOME/.local/bin)
   --base-url <URL>       Releases base URL (default: https://github.com/david-engelmann/perishables/releases)
   --target <TARGET>      Override target triple (auto-detected from uname by default)

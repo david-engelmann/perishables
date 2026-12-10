@@ -2,6 +2,20 @@
 
 All notable changes to `perishables` and its published planted-defect corpus are recorded in this file.
 
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- `EMPTY_BUNDLE` finding and planted-defect fixture (`corpus/fixtures/t10-empty-bundle`) so bundles with zero OKF concepts fail closed unless `--allow-empty` (`allow-empty: "true"` in `action.yml`) is explicitly supplied.
+- Multi-file Cube directory/glob support alongside richer semantic extractors (dbt SQL/semantic graph checks, LookML `extends` / view-field / derived-table / nested fan-trap checks, Databricks Genie, Snowflake, and AtScale).
+- MCP server parity (`--allow-empty`, `drift`, `grade`) matching the CLI and Python SDK (`allow_empty`, `refresh_hashes`, `init`, `grade_cube` multi-file input).
+- Composite GitHub Action SHA-256 checksum verification (`SHA256SUMS` fail-closed download check) and `allow-empty` input.
+
+### Changed
+
+- Interactive WebAssembly playground upgraded with 6 curated presets (OKF, LookML, dbt, Apache OSI, Snowflake, Databricks), live SVG concept/dependency diagrams, inline findings/SARIF/GitHub-annotation tabs, and fail-closed `Attested Computation` sandbox reporting.
+- Fail-closed `Attested Computation` execution checking declared Python helpers and strict sandbox constraints.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
