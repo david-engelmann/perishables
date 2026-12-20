@@ -217,7 +217,7 @@ fn comments_and_quoted_identifiers_in_expressions() {
         findings.is_empty(),
         "comment text drew findings: {findings:?}"
     );
-    let quoted = text.replace("PERSONS.SSN -- GHOST.FIELD", "\"PERSONS\".\"BADFIELD\"");
+    let quoted = text.replace("PERSONS.SSN -- GHOST.FIELD", "'\"PERSONS\".\"BADFIELD\"'");
     let findings = audit_text(&quoted);
     assert_eq!(
         codes(&findings),
@@ -226,6 +226,14 @@ fn comments_and_quoted_identifiers_in_expressions() {
             "concept mapping Person".to_string()
         )],
         "a quoted-identifier reference is checked: {findings:?}"
+    );
+    // One quoted span is one identifier, even when its name
+    // contains a dot. It is not a qualified pair.
+    let one_span = text.replace("PERSONS.SSN -- GHOST.FIELD", "'\"GHOST.FIELD\"'");
+    let findings = audit_text(&one_span);
+    assert!(
+        findings.is_empty(),
+        "a dot inside one quoted span drew findings: {findings:?}"
     );
 }
 

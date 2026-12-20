@@ -445,6 +445,12 @@ fn expression_refs(expression: &str) -> Vec<(String, String)> {
                     } else {
                         break;
                     }
+                } else if c == '.' {
+                    // A dot inside one quoted span is part of
+                    // that single identifier, not a qualifier.
+                    // Mark it so the pair scan cannot split the
+                    // span, and skip any pair that carries it.
+                    stripped.push('\u{1}');
                 } else {
                     stripped.push(c);
                 }
