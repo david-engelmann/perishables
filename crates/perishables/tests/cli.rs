@@ -75,6 +75,7 @@ fn help_and_version_exit_zero_across_all_subcommands() {
         &["grade-dbt", "--help"],
         &["grade-ossie", "--help"],
         &["audit-osi", "--help"],
+        &["audit-osi-mapping", "--help"],
         &["grade-snowflake", "--help"],
         &["grade-databricks", "--help"],
         &["grade-cube", "--help"],
@@ -280,6 +281,39 @@ fn audit_osi_command_enforces_its_gate() {
     let scope_gh = run_cli(&["audit-osi", scope.to_str().unwrap(), "--format", "github"]);
     assert_eq!(scope_gh.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&scope_gh.stdout).contains("::error file="));
+}
+
+#[test]
+fn audit_osi_mapping_command_enforces_its_gate() {
+    let clean = semantic_fixture("osi-mapping-clean.yaml");
+    let ok = run_cli(&["audit-osi-mapping", clean.to_str().unwrap()]);
+    assert_eq!(ok.status.code(), Some(0));
+    let ok_text = String::from_utf8_lossy(&ok.stdout);
+    assert!(
+        ok_text.contains("AUDIT-OSI-MAPPING"),
+        "summary missing: {ok_text}"
+    );
+    assert!(
+        ok_text.contains("findings=0"),
+        "clean trio must pass: {ok_text}"
+    );
+
+    let defect = semantic_fixture("osi-mapping-dangling-field.yaml");
+    let bad = run_cli(&["audit-osi-mapping", defect.to_str().unwrap()]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad.stdout).contains("DANGLING_MAPPING_FIELD"));
+
+    let bad_json = run_cli(&[
+        "audit-osi-mapping",
+        defect.to_str().unwrap(),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(bad_json.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_json.stdout).contains("\"DANGLING_MAPPING_FIELD\""));
+
+    let missing = run_cli(&["audit-osi-mapping", "no-such-mapping.yaml"]);
+    assert_eq!(missing.status.code(), Some(2));
 }
 
 #[test]

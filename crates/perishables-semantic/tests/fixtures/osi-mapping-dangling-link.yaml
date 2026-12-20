@@ -1,0 +1,16 @@
+version: 0.3.0.dev0
+name: trio_mapping
+ontology_ref:
+  name: Trio ontology
+  iri: ./osi-mapping-ontology.yaml
+semantic_model_ref:
+  name: Trio model
+  iri: ./osi-mapping-model.yaml
+concept_mappings:
+  - concept: Person
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: PERSONS.SSN
+        relationship: vanishes

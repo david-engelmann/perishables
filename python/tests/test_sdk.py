@@ -27,6 +27,7 @@ class PerishablesSdkTests(unittest.TestCase):
         expected_exports = {
             "attest",
             "audit_osi",
+            "audit_osi_mapping",
             "audit_sarif",
             "completions",
             "grade_atscale",
@@ -124,6 +125,28 @@ class PerishablesSdkTests(unittest.TestCase):
         self.assertFalse(dangling.passed)
         self.assertEqual(dangling.exit_code, 1)
         self.assertEqual([f.code for f in dangling.findings], ["DANGLING_KEY_FIELD"])
+        with self.assertRaises(perishables.PerishablesError) as ctx:
+            dangling.raise_for_findings()
+        self.assertEqual(ctx.exception.exit_code, 1)
+
+    def test_audit_osi_mapping_clean_and_dangling_field(self) -> None:
+        clean = perishables.audit_osi_mapping(SEMANTIC_FIXTURES / "osi-mapping-clean.yaml")
+        self.assertTrue(clean.passed)
+        self.assertEqual(clean.exit_code, 0)
+        self.assertEqual(clean.command, "audit-osi-mapping")
+        self.assertEqual(clean.ecosystem, "osi")
+        self.assertEqual(clean.findings, ())
+        self.assertIsNotNone(clean.counts)
+        self.assertEqual(clean.counts.concepts, 6)
+        self.assertEqual(clean.counts.concept_mappings, 3)
+        clean.raise_for_findings()
+
+        dangling = perishables.audit_osi_mapping(
+            SEMANTIC_FIXTURES / "osi-mapping-dangling-field.yaml"
+        )
+        self.assertFalse(dangling.passed)
+        self.assertEqual(dangling.exit_code, 1)
+        self.assertEqual([f.code for f in dangling.findings], ["DANGLING_MAPPING_FIELD"])
         with self.assertRaises(perishables.PerishablesError) as ctx:
             dangling.raise_for_findings()
         self.assertEqual(ctx.exception.exit_code, 1)
@@ -350,6 +373,7 @@ class PerishablesSdkTests(unittest.TestCase):
         expected_subcommands = (
             "audit",
             "audit-osi",
+            "audit-osi-mapping",
             "completions",
             "corpus",
             "drift",

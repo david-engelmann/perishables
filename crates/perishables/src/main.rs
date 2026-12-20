@@ -14,7 +14,7 @@ use perishables::execute::{
 use perishables::mcp::run_mcp_stdio;
 use perishables::render::{
     CorpusFixtureSummary, GradeBatchEntry, OutputFormat, render_audit, render_corpus, render_drift,
-    render_grade, render_grade_batch, render_osi_audit,
+    render_grade, render_grade_batch, render_osi_audit, render_osi_mapping_audit,
 };
 use perishables_core::{
     AuditClock, Bundle, Finding, TierReport, check_currency, check_drift, check_empty,
@@ -41,6 +41,7 @@ COMMANDS:
   grade-dbt         Grade a dbt semantic manifest (manifest.json or semantic_manifest.json)
   grade-ossie       Grade an Apache Ossie model (.json or .yaml)
   audit-osi         Audit an Apache Ossie model against its own declarations (.json or .yaml)
+  audit-osi-mapping Audit an Apache Ossie mapping document against its ontology and model
   grade-snowflake   Grade a Snowflake semantic view (.yaml)
   grade-databricks  Grade a Databricks Genie serialized space (.json)
   grade-cube        Grade a Cube model (meta .json, .yaml, or .js)
@@ -161,6 +162,17 @@ USAGE:
   perishables audit-osi <MODEL.JSON|MODEL.YAML> [--format text|json|sarif|github] [--output <PATH>]
 ",
         ),
+        "audit-osi-mapping" => Some(
+            "\
+perishables audit-osi-mapping - Audit an Apache Ossie mapping document against its ontology and model
+
+The mapping document's ontology_ref and semantic_model_ref iris are resolved
+against the mapping file's directory.
+
+USAGE:
+  perishables audit-osi-mapping <MAPPING.JSON|MAPPING.YAML> [--format text|json|sarif|github] [--output <PATH>]
+",
+        ),
         "grade-snowflake" => Some(
             "\
 perishables grade-snowflake - Grade a Snowflake semantic view YAML
@@ -265,6 +277,7 @@ fn main() -> ExitCode {
         }
         Some("audit") => audit(&args[1..]),
         Some("audit-osi") => audit_osi_command(&args[1..]),
+        Some("audit-osi-mapping") => audit_osi_mapping_command(&args[1..]),
         Some("corpus") => corpus(&args[1..]),
         Some("completions") => completions_cmd(&args[1..]),
         Some("drift") => drift(&args[1..]),
@@ -1251,6 +1264,141 @@ fn audit_osi_command(args: &[String]) -> ExitCode {
     let findings = perishables_semantic::audit_osi(&model);
     let notes = perishables_semantic::osi_notes(&model);
     let rendered = render_osi_audit(format, path, &model, &findings, &notes);
+    if let Err(c) = emit_report(&rendered, output.as_deref()) {
+        return c;
+    }
+    if findings.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+/// Read and parse one trio document, YAML by extension, JSON
+/// otherwise. Errors print and yield the usage exit code.
+fn read_trio_document<T>(
+    path: &PathBuf,
+    parse_yaml: fn(&str) -> Result<T, String>,
+    parse_json: fn(&str) -> Result<T, String>,
+) -> Result<T, ExitCode> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(err) => {
+            eprintln!("cannot read {}: {err}", path.display());
+            return Err(ExitCode::from(2));
+        }
+    };
+    let parsed = if path.extension().is_some_and(|e| e == "yaml" || e == "yml") {
+        parse_yaml(&text)
+    } else {
+        parse_json(&text)
+    };
+    match parsed {
+        Ok(value) => Ok(value),
+        Err(err) => {
+            eprintln!("cannot parse {}: {err}", path.display());
+            Err(ExitCode::from(2))
+        }
+    }
+}
+
+fn audit_osi_mapping_command(args: &[String]) -> ExitCode {
+    if has_help_flag(args) {
+        print!(
+            "{}",
+            subcommand_help("audit-osi-mapping").unwrap_or(ROOT_HELP)
+        );
+        return ExitCode::SUCCESS;
+    }
+    let mut format = OutputFormat::Text;
+    let mut output: Option<PathBuf> = None;
+    let mut paths: Vec<String> = Vec::new();
+    let mut end_of_flags = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if !end_of_flags && arg == "--" {
+            end_of_flags = true;
+            i += 1;
+            continue;
+        }
+        if !end_of_flags && arg.starts_with('-') && arg != "-" {
+            let (flag, inline) = split_flag(arg);
+            match flag {
+                "--format" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => match OutputFormat::parse(&v) {
+                        Some(f) => format = f,
+                        None => {
+                            eprintln!(
+                                "unknown --format {v} for audit-osi-mapping (expected text, json, sarif, or github)"
+                            );
+                            return ExitCode::from(2);
+                        }
+                    },
+                    Err(c) => return c,
+                },
+                "--output" | "-o" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => output = Some(PathBuf::from(v)),
+                    Err(c) => return c,
+                },
+                _ => {
+                    eprintln!("unknown flag {flag}");
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            paths.push(arg.clone());
+        }
+        i += 1;
+    }
+    if paths.is_empty() {
+        eprintln!("AUDIT-OSI-MAPPING requires a mapping file");
+        return ExitCode::from(2);
+    }
+    if paths.len() > 1 {
+        eprintln!("unexpected positional argument {}", paths[1]);
+        return ExitCode::from(2);
+    }
+    let mapping_path = PathBuf::from(&paths[0]);
+    let mapping = match read_trio_document(
+        &mapping_path,
+        perishables_semantic::read_osi_mapping_yaml,
+        perishables_semantic::read_osi_mapping,
+    ) {
+        Ok(m) => m,
+        Err(c) => return c,
+    };
+    let base = mapping_path
+        .parent()
+        .map_or_else(|| PathBuf::from("."), PathBuf::from);
+    let (Some(ontology_iri), Some(semantic_model_iri)) =
+        (&mapping.ontology_iri, &mapping.semantic_model_iri)
+    else {
+        eprintln!(
+            "AUDIT-OSI-MAPPING resolves the referenced documents through the mapping's ontology_ref and semantic_model_ref iris; one of them is missing"
+        );
+        return ExitCode::from(2);
+    };
+    let ontology = match read_trio_document(
+        &base.join(ontology_iri),
+        perishables_semantic::read_osi_ontology_yaml,
+        perishables_semantic::read_osi_ontology,
+    ) {
+        Ok(m) => m,
+        Err(c) => return c,
+    };
+    let model = match read_trio_document(
+        &base.join(semantic_model_iri),
+        perishables_semantic::read_osi_yaml,
+        perishables_semantic::read_osi_model,
+    ) {
+        Ok(m) => m,
+        Err(c) => return c,
+    };
+    let findings = perishables_semantic::audit_osi_mapping(&mapping, &ontology, &model);
+    let notes = perishables_semantic::mapping_notes(&mapping, &ontology, &model);
+    let rendered =
+        render_osi_mapping_audit(format, &paths[0], &mapping, &ontology, &findings, &notes);
     if let Err(c) = emit_report(&rendered, output.as_deref()) {
         return c;
     }
