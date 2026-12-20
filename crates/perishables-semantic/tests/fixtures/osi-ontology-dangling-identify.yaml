@@ -1,0 +1,5 @@
+name: Dangling identify ontology
+concepts:
+  - name: Person
+    type: EntityType
+    identify_by: [badge]

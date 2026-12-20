@@ -1,0 +1,8 @@
+name: Mismatch ontology
+concepts:
+  - name: Boss
+    type: EntityType
+    extends: [Salary]
+  - name: Salary
+    type: ValueType
+    extends: [Decimal]

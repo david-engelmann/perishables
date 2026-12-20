@@ -69,6 +69,22 @@ The OSI mapping audit checks a mapping document against the ontology and the sem
 | `LINK_LEVEL_MISMATCH` | `osi-mapping-link-level.yaml` | A link mapping naming a relationship whose arity differs from the mapping's tree level is flagged. |
 | `DANGLING_MAPPING_FIELD` | `osi-mapping-dangling-field.yaml` | A mapping expression referencing an undeclared dataset, or a field its dataset does not declare, is flagged per reference. |
 
+## OSI ontology audit finding codes (`audit-osi-ontology`)
+
+The OSI ontology audit checks one ontology document's internal consistency. Its codes live in their own closed set beside the mapping codes above. The enforcing suite is `crates/perishables-semantic/tests/osi_ontology.rs`. The design record is `docs/DESIGN-OSI-ONTOLOGY.md`.
+
+| Finding code | Planted-defect fixture(s) | What the gate proves |
+| --- | --- | --- |
+| `DANGLING_EXTENDS` | `osi-ontology-dangling-extends.yaml` | An extends entry naming neither a declared concept nor a built-in is flagged. |
+| `EXTENDS_CYCLE` | `osi-ontology-extends-cycle.yaml` | Both members of a two-concept extends cycle are flagged. |
+| `EXTENDS_TYPE_MISMATCH` | `osi-ontology-type-mismatch.yaml`, `osi-ontology-type-mismatch-value.yaml` | An entity type extending a value type, and a value type extending an entity type, are flagged. |
+| `VALUE_TYPE_WITHOUT_BUILTIN_ROOT` | `osi-ontology-value-no-root.yaml`, `osi-ontology-type-mismatch-value.yaml` | A value type with no extends path to a built-in value type is flagged, directly and through a chain. |
+| `DANGLING_IDENTIFY_BY` | `osi-ontology-dangling-identify.yaml` | An identify_by entry naming a relationship neither the concept nor its supertypes declare is flagged. The clean fixture pins the inherited form, identified through a supertype's relationship. |
+| `DANGLING_ROLE_CONCEPT` | `osi-ontology-dangling-role.yaml` | A relationship role naming neither a declared concept nor a built-in is flagged. |
+| `UNDECLARED_PREFIX` | `osi-ontology-undeclared-prefix.yaml` | An iri written as a QName whose prefix is not declared is flagged. A full IRI on the neighbouring concept draws no finding, pinning the QName distinction. |
+| `REPEATED_ENTRY` | `osi-ontology-repeated-entry.yaml` | A repeated entry in a listed-once list is flagged once per repeated value, at concept and relationship level. |
+| `NON_BINARY_ONE_TO_ONE` | `osi-ontology-one-to-one.yaml` | A OneToOne relationship with two additional roles, and one with none, are both flagged. |
+
 | Ecosystem | Input shapes | Enforcing test suites |
 | --- | --- | --- |
 | dbt Semantic Layer | `semantic_manifest.json` and full `manifest.json` | `crates/perishables-semantic/tests/` and `crates/perishables/tests/cli.rs` |

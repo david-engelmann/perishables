@@ -122,7 +122,8 @@ DANGLING_REFERENT_RELATIONSHIP, DANGLING_LINK_RELATIONSHIP,
 LINK_LEVEL_MISMATCH, and DANGLING_MAPPING_FIELD, exactly the
 cross-document families this note scoped. The Python SDK carries
 the surface as `audit_osi_mapping`. The ontology document's
-internal checks remain the second slice, still unbuilt.
+internal checks were then the second slice, built the same
+day and recorded below.
 
 Two defects outside the new module surfaced while proving the
 build against the real trios, and both are fixed in the same
@@ -171,3 +172,52 @@ And a concept mapping naming a built-in concept is no longer
 convicted, since every ontology implicitly declares the
 built-ins. Its expressions are still field-checked, as with a
 built-in object mapping.
+
+## Build, second slice (2026-12-20)
+
+The ontology document's internal checks are built as a third
+surface, `audit-osi-ontology`, in a new module
+`osi_ontology.rs` beside the mapping module. It reads the
+ontology document in full (prefixes, IRIs, and the expression
+lists the mapping model does not carry) and grades nine
+checks from a closed code set: DANGLING_EXTENDS,
+EXTENDS_CYCLE, EXTENDS_TYPE_MISMATCH,
+VALUE_TYPE_WITHOUT_BUILTIN_ROOT, DANGLING_IDENTIFY_BY,
+DANGLING_ROLE_CONCEPT, UNDECLARED_PREFIX, REPEATED_ENTRY, and
+NON_BINARY_ONE_TO_ONE. The type discipline follows the
+specification's own sentences. Entity types extend only
+entity types, every value type must reach a built-in value
+type directly or indirectly, and identify_by resolves
+through the supertype chain, the same inheritance semantics
+the mapping slice established from the SAP trio. A QName is
+a prefix token, a colon, and a local part with no slash, so
+a full IRI never reads as one. The CLI, the four completion
+scripts, and the Python SDK (`audit_osi_ontology` returning
+an `OntologyReport`) carry the surface, and each code is
+pinned by a planted-defect fixture.
+
+The interop run over the three upstream example ontologies
+found the slice's one real defect, and it was in the shared
+YAML reader again. The flights ontology writes two role
+lists in flow style, `roles: [ { concept: DateTime } ]`, and
+the reader's flow list branch read every item as a string,
+so the role's concept arrived empty and drew a false
+DANGLING_ROLE_CONCEPT. Flow collections inside a flow list
+now parse as collections, with commas inside nested
+collections and quoted scalars no longer splitting items,
+and scalar items keep their previous string reading. With
+that repair, all three upstream ontologies audit clean:
+flights (44 concepts, 58 relationships), people (7 concepts,
+10 relationships), and sap_business_partner (11 concepts, 10
+relationships).
+
+Boundaries of this slice, stated plainly. The contents of
+requires and derived_by expressions are not graded, only
+their listed-once discipline, because the names expressions
+use are not declared in a resolvable form. A concept whose
+declared type is neither EntityType nor ValueType takes no
+part in the type discipline checks, since it cannot be
+classified. Two concepts declared under one name are not
+graded: the name map the other audits resolve against
+already assumes unique names, and a duplicate-name check
+belongs with that assumption's own review.

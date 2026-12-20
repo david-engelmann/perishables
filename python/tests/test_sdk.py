@@ -28,6 +28,7 @@ class PerishablesSdkTests(unittest.TestCase):
             "attest",
             "audit_osi",
             "audit_osi_mapping",
+            "audit_osi_ontology",
             "audit_sarif",
             "completions",
             "grade_atscale",
@@ -149,6 +150,31 @@ class PerishablesSdkTests(unittest.TestCase):
         self.assertEqual([f.code for f in dangling.findings], ["DANGLING_MAPPING_FIELD"])
         with self.assertRaises(perishables.PerishablesError) as ctx:
             dangling.raise_for_findings()
+        self.assertEqual(ctx.exception.exit_code, 1)
+
+    def test_audit_osi_ontology_clean_and_cycle(self) -> None:
+        clean = perishables.audit_osi_ontology(SEMANTIC_FIXTURES / "osi-ontology-clean.yaml")
+        self.assertTrue(clean.passed)
+        self.assertEqual(clean.exit_code, 0)
+        self.assertEqual(clean.command, "audit-osi-ontology")
+        self.assertEqual(clean.ecosystem, "osi")
+        self.assertEqual(clean.findings, ())
+        self.assertIsNotNone(clean.counts)
+        self.assertEqual(clean.counts.concepts, 5)
+        self.assertEqual(clean.counts.relationships, 3)
+        self.assertEqual(clean.counts.prefixes, 1)
+        clean.raise_for_findings()
+
+        cycle = perishables.audit_osi_ontology(
+            SEMANTIC_FIXTURES / "osi-ontology-extends-cycle.yaml"
+        )
+        self.assertFalse(cycle.passed)
+        self.assertEqual(cycle.exit_code, 1)
+        self.assertEqual(
+            [f.code for f in cycle.findings], ["EXTENDS_CYCLE", "EXTENDS_CYCLE"]
+        )
+        with self.assertRaises(perishables.PerishablesError) as ctx:
+            cycle.raise_for_findings()
         self.assertEqual(ctx.exception.exit_code, 1)
 
     def test_grade_ossie_clean_and_collision(self) -> None:
@@ -374,6 +400,7 @@ class PerishablesSdkTests(unittest.TestCase):
             "audit",
             "audit-osi",
             "audit-osi-mapping",
+            "audit-osi-ontology",
             "completions",
             "corpus",
             "drift",

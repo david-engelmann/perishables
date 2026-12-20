@@ -16,6 +16,7 @@
 | `grade-ossie` | `perishables grade-ossie <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Grade Apache Ossie JSON or YAML semantic models |
 | `audit-osi` | `perishables audit-osi <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Audit an Apache Ossie model against its own declarations (`text`, `json`, `sarif`, `github`) |
 | `audit-osi-mapping` | `perishables audit-osi-mapping <MAPPING.JSON\|MAPPING.YAML> [OPTIONS]` | Audit an Apache Ossie mapping document against the ontology and semantic model it references, resolved through the mapping's ref iris (`text`, `json`, `sarif`, `github`) |
+| `audit-osi-ontology` | `perishables audit-osi-ontology <ONTOLOGY.JSON\|ONTOLOGY.YAML> [OPTIONS]` | Audit an Apache Ossie ontology document's internal consistency (`text`, `json`, `sarif`, `github`) |
 | `grade-snowflake` | `perishables grade-snowflake <VIEW.YAML> [--changed-at <TS>] [OPTIONS]` | Grade Snowflake semantic view YAML exports |
 | `grade-databricks` | `perishables grade-databricks <SPACE.JSON> [OPTIONS]` | Grade Databricks Genie `serialized_space` JSON |
 | `grade-cube` | `perishables grade-cube <FILE...> [OPTIONS]` | Grade single or multi-file Cube `/v1/meta` JSON, `.yaml`, or declarative `.js` projects |
@@ -97,6 +98,20 @@
 | `LINK_LEVEL_MISMATCH` | Link mapping names a relationship whose arity differs from the mapping's tree level |
 | `DANGLING_MAPPING_FIELD` | Mapping expression references an undeclared dataset or a field its dataset does not declare |
 
+### OSI ontology audit (`9` codes)
+
+| Code | Trigger |
+| --- | --- |
+| `DANGLING_EXTENDS` | `extends` names neither a declared concept nor a built-in |
+| `EXTENDS_CYCLE` | A concept reaches itself through its `extends` chain |
+| `EXTENDS_TYPE_MISMATCH` | An entity type extends a value type, or a value type extends an entity type |
+| `VALUE_TYPE_WITHOUT_BUILTIN_ROOT` | A value type has no `extends` path to a built-in value type |
+| `DANGLING_IDENTIFY_BY` | `identify_by` names a relationship neither the concept nor its supertypes declare |
+| `DANGLING_ROLE_CONCEPT` | A relationship role names neither a declared concept nor a built-in |
+| `UNDECLARED_PREFIX` | An `iri` is a QName whose prefix the `prefixes` map does not declare |
+| `REPEATED_ENTRY` | A list the specification marks as listed once repeats an entry |
+| `NON_BINARY_ONE_TO_ONE` | A `OneToOne` relationship is not binary |
+
 ## Python SDK reference (`perishables`)
 
 All functions live at the top level of `import perishables` and rely exclusively on the Python standard library.
@@ -106,6 +121,7 @@ All functions live at the top level of `import perishables` and rely exclusively
 - `audit(bundle_path, *, as_of, no_exec=False, timing=False, binary=None) -> AuditReport`
 - `audit_osi(model, *, binary=None) -> OsiReport`
 - `audit_osi_mapping(mapping, *, binary=None) -> MappingReport`
+- `audit_osi_ontology(ontology, *, binary=None) -> OntologyReport`
 - `audit_sarif(bundle, *, as_of, no_exec=False, output=None, binary=None) -> dict[str, Any]`
 - `attest(bundle_path, *, as_of, dsse=False, no_exec=False, binary=None) -> tuple[dict[str, Any], ...]`
 - `drift(bundle_path, *, binary=None) -> DriftReport`
@@ -125,6 +141,6 @@ All functions live at the top level of `import perishables` and rely exclusively
 
 ### Report types and error handling
 
-- `AuditReport.passed`, `GradeReport.passed`, `CorpusReport.passed`, `OsiReport.passed`, `MappingReport.passed`, and `DriftReport.clean` return `bool`.
-- Calling `.raise_for_findings()` on an `AuditReport`, `GradeReport`, `OsiReport`, `MappingReport`, or `DriftReport` raises `PerishablesError` (`exit_code=1`) when any gate finding is present.
+- `AuditReport.passed`, `GradeReport.passed`, `CorpusReport.passed`, `OsiReport.passed`, `MappingReport.passed`, `OntologyReport.passed`, and `DriftReport.clean` return `bool`.
+- Calling `.raise_for_findings()` on an `AuditReport`, `GradeReport`, `OsiReport`, `MappingReport`, `OntologyReport`, or `DriftReport` raises `PerishablesError` (`exit_code=1`) when any gate finding is present.
 - Invalid CLI arguments, missing files, or malformed JSON/YAML/LookML inputs raise `PerishablesError` with `exit_code=2`.

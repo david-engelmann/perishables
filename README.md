@@ -208,7 +208,7 @@ All JSON outputs carry `"schema_version": "1"` and sort findings deterministical
 
 ---
 
-## Complete Finding Taxonomy (32 Deterministic Codes)
+## Complete Finding Taxonomy (41 Deterministic Codes)
 
 All finding codes are closed under semantic versioning and mapped 1-to-1 to fixtures in [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md):
 
@@ -264,6 +264,20 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | `LINK_LEVEL_MISMATCH` | A link mapping names a relationship whose arity differs from the mapping's tree level. |
 | `DANGLING_MAPPING_FIELD` | A mapping expression references a dataset the semantic model does not declare, or a field the dataset does not declare. |
 
+### OSI Ontology Audit Findings (`perishables-semantic`, via `audit-osi-ontology`)
+
+| Code | Trigger condition |
+| --- | --- |
+| `DANGLING_EXTENDS` | An `extends` entry names neither a declared concept nor a built-in concept. |
+| `EXTENDS_CYCLE` | A concept reaches itself through its `extends` chain. |
+| `EXTENDS_TYPE_MISMATCH` | An entity type extends a value type, or a value type extends an entity type. |
+| `VALUE_TYPE_WITHOUT_BUILTIN_ROOT` | A value type has no `extends` path to a built-in value type. |
+| `DANGLING_IDENTIFY_BY` | An `identify_by` entry names a relationship neither the concept nor its supertypes declare. |
+| `DANGLING_ROLE_CONCEPT` | A relationship role names neither a declared concept nor a built-in concept. |
+| `UNDECLARED_PREFIX` | An `iri` is a QName whose prefix the ontology's `prefixes` do not declare. |
+| `REPEATED_ENTRY` | A list the specification marks as listed once repeats an entry. |
+| `NON_BINARY_ONE_TO_ONE` | A relationship with multiplicity `OneToOne` is not binary. |
+
 ---
 
 ## Zero-Dependency Workspace & Specifications
@@ -272,7 +286,7 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | --- | --- | --- |
 | [`perishables-core`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables-core/README.md) | `0` (`std` only) | OKF v0.3 parser, civil-day calendar math, FIPS 180-4 SHA-256, `recompute_tier`, currency, supersession, and drift checks. |
 | [`perishables-semantic`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables-semantic/README.md) | `0` (`std` only) | Native JSON, YAML, JS `cube()`/`view()`, and LookML lexers/parsers plus format-blind `Definition` grading. |
-| [`perishables`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables/README.md) | `0` (`std` only) | CLI binary (`audit`, `drift`, `init`, `refresh-hashes`, `mcp`, `grade*`, `audit-osi`, `audit-osi-mapping`), AST Python runner, JSON & SARIF 2.1.0 renderers, and shell completions. |
+| [`perishables`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables/README.md) | `0` (`std` only) | CLI binary (`audit`, `drift`, `init`, `refresh-hashes`, `mcp`, `grade*`, `audit-osi`, `audit-osi-mapping`, `audit-osi-ontology`), AST Python runner, JSON & SARIF 2.1.0 renderers, and shell completions. |
 
 - **Specifications:** [Published Documentation Book](https://david-engelmann.github.io/perishables/) · [Interactive WASM Playground](https://david-engelmann.github.io/perishables/playground.html) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-NOTES.md) · [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ARCHITECTURE.md) · [`docs/DESIGN.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md) · [`docs/ATTESTATION.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ATTESTATION.md) · [`docs/DESIGN-OSI.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-OSI.md) · [`docs/CROSS-ECOSYSTEM.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md) · [`docs/LOOKML.md`](https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md) · [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md)
 - **Guides & Policies:** [`docs/COMPARISON.md`](https://github.com/david-engelmann/perishables/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/perishables/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/perishables/tree/main/examples) · [`fuzz/`](https://github.com/david-engelmann/perishables/tree/main/fuzz) · [`AGENTS.md`](https://github.com/david-engelmann/perishables/blob/main/AGENTS.md) · [`SECURITY.md`](https://github.com/david-engelmann/perishables/blob/main/SECURITY.md)

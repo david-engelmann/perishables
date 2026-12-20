@@ -1,0 +1,17 @@
+name: Repeated ontology
+concepts:
+  - name: Person
+    type: EntityType
+    extends: [Employee, Employee]
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        multiplicity: OneToOne
+        roles:
+          - concept: SocialSecurityNr
+        verbalizes: ["{Person} is identified by {SocialSecurityNr}", "{Person} is identified by {SocialSecurityNr}"]
+  - name: Employee
+    type: EntityType
+  - name: SocialSecurityNr
+    type: ValueType
+    extends: [Integer]

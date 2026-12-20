@@ -1,0 +1,7 @@
+name: Value mismatch ontology
+concepts:
+  - name: Code
+    type: ValueType
+    extends: [Person]
+  - name: Person
+    type: EntityType

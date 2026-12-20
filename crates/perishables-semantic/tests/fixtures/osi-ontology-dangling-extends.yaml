@@ -1,0 +1,5 @@
+name: Dangling extends ontology
+concepts:
+  - name: Person
+    type: EntityType
+    extends: [Ghost]

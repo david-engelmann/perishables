@@ -1,0 +1,7 @@
+name: Unrooted ontology
+concepts:
+  - name: Orphan
+    type: ValueType
+  - name: Chain
+    type: ValueType
+    extends: [Orphan]

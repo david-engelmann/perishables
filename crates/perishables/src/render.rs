@@ -947,6 +947,133 @@ pub fn render_osi_mapping_audit(
     }
 }
 
+/// Render an OSI ontology audit (internal checks over one
+/// ontology document) in `format`.
+pub fn render_osi_ontology_audit(
+    format: OutputFormat,
+    primary_file: &str,
+    document: &perishables_semantic::OntologyDocument,
+    findings: &[perishables_semantic::OntologyFinding],
+    notes: &[perishables_semantic::Note],
+) -> String {
+    let relationships: usize = document
+        .concepts
+        .iter()
+        .map(|c| c.relationships.len())
+        .sum();
+    match format {
+        OutputFormat::Json => {
+            let mut out = String::new();
+            let result = if findings.is_empty() { "PASS" } else { "FAIL" };
+            let _ = writeln!(out, "{{");
+            let _ = writeln!(out, "  \"schema_version\": \"1\",");
+            let _ = writeln!(out, "  \"tool\": \"perishables\",");
+            let _ = writeln!(
+                out,
+                "  \"tool_version\": {},",
+                json_str(env!("CARGO_PKG_VERSION"))
+            );
+            let _ = writeln!(out, "  \"command\": \"audit-osi-ontology\",");
+            let _ = writeln!(out, "  \"ecosystem\": \"osi\",");
+            let _ = writeln!(out, "  \"result\": {},", json_str(result));
+            let _ = writeln!(
+                out,
+                "  \"counts\": {{\"concepts\": {}, \"relationships\": {}, \"prefixes\": {}}},",
+                document.concepts.len(),
+                relationships,
+                document.prefixes.len()
+            );
+            out.push_str("  \"findings\": [");
+            for (i, f) in findings.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "\n    {{\"code\": {}, \"item\": {}, \"detail\": {}}}",
+                    json_str(f.code.label()),
+                    json_str(&f.item),
+                    json_str(&f.detail)
+                );
+            }
+            if !findings.is_empty() {
+                out.push_str("\n  ");
+            }
+            out.push_str("],\n  \"notes\": [");
+            for (i, n) in notes.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "\n    {{\"item\": {}, \"text\": {}}}",
+                    json_str(&n.item),
+                    json_str(&n.text)
+                );
+            }
+            if !notes.is_empty() {
+                out.push_str("\n  ");
+            }
+            out.push_str("]\n}\n");
+            out
+        }
+        OutputFormat::Sarif => {
+            let uri = normalize_uri(primary_file);
+            let entries: Vec<(String, String, Option<u32>, String)> = findings
+                .iter()
+                .map(|f| {
+                    (
+                        f.code.label().to_string(),
+                        uri.clone(),
+                        None,
+                        format!("{}: {}", f.item, f.detail),
+                    )
+                })
+                .collect();
+            render_sarif(&entries)
+        }
+        OutputFormat::Github => {
+            let mut out = String::new();
+            let uri = normalize_uri(primary_file);
+            for f in findings {
+                let _ = writeln!(
+                    out,
+                    "::error file={},title={}::{} {}",
+                    gh_escape_prop(&uri),
+                    gh_escape_prop(f.code.label()),
+                    gh_escape_data(&f.item),
+                    gh_escape_data(&f.detail)
+                );
+            }
+            out
+        }
+        OutputFormat::Text => {
+            let mut out = String::new();
+            for finding in findings {
+                let _ = writeln!(
+                    out,
+                    "FINDING {} {} {}",
+                    finding.code.label(),
+                    finding.item,
+                    finding.detail
+                );
+            }
+            for note in notes {
+                let _ = writeln!(out, "NOTE {} {}", note.item, note.text);
+            }
+            let _ = writeln!(
+                out,
+                "AUDIT-OSI-ONTOLOGY concepts={} relationships={} prefixes={} findings={}",
+                document.concepts.len(),
+                relationships,
+                document.prefixes.len(),
+                findings.len()
+            );
+            out
+        }
+    }
+}
+
 /// Render one or more graded semantic definitions in `format`.
 pub fn render_grade_batch(format: OutputFormat, items: &[GradeBatchEntry]) -> String {
     if let [single] = items {

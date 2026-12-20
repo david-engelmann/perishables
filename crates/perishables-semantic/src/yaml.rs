@@ -328,10 +328,15 @@ fn parse_scalar(text: &str) -> Result<Json, String> {
         if inner.trim().is_empty() {
             return Ok(Json::List(Vec::new()));
         }
-        let items = inner
-            .split(',')
-            .map(|part| Json::Str(unquote(part.trim())))
-            .collect();
+        let mut items = Vec::new();
+        for part in split_flow_items(inner) {
+            let part = part.trim();
+            if part.starts_with('{') || part.starts_with('[') {
+                items.push(parse_scalar(part)?);
+            } else {
+                items.push(Json::Str(unquote(part)));
+            }
+        }
         return Ok(Json::List(items));
     }
     if text.starts_with('{') && text.ends_with('}') {
@@ -339,11 +344,17 @@ fn parse_scalar(text: &str) -> Result<Json, String> {
         let inner = &text[1..text.len() - 1];
         let mut entries = Vec::new();
         if !inner.trim().is_empty() {
-            for part in inner.split(',') {
-                let Some((k, v)) = split_entry(part.trim()) else {
+            for part in split_flow_items(inner) {
+                let part = part.trim();
+                let Some((k, v)) = split_entry(part) else {
                     return Err(format!("bad flow mapping entry {part}"));
                 };
-                entries.push((unquote(k.trim()), Json::Str(unquote(v.trim()))));
+                let value = if v.trim().starts_with('{') || v.trim().starts_with('[') {
+                    parse_scalar(v.trim())?
+                } else {
+                    Json::Str(unquote(v.trim()))
+                };
+                entries.push((unquote(k.trim()), value));
             }
         }
         return Ok(Json::Map(entries));
@@ -386,6 +397,42 @@ fn split_entry(text: &str) -> Option<(&str, &str)> {
 fn is_integer(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
     !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Split the inside of a flow list on its top level commas.
+/// Commas inside nested flow collections and inside quoted
+/// scalars do not split.
+fn split_flow_items(inner: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut start = 0;
+    for (i, ch) in inner.char_indices() {
+        match quote {
+            Some(q) => {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == q {
+                    quote = None;
+                }
+            }
+            None => match ch {
+                '\'' | '"' => quote = Some(ch),
+                '[' | '{' => depth += 1,
+                ']' | '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    items.push(inner[start..i].to_string());
+                    start = i + 1;
+                }
+                _ => {}
+            },
+        }
+    }
+    items.push(inner[start..].to_string());
+    items
 }
 
 fn unquote(text: &str) -> String {
@@ -464,6 +511,30 @@ mod tests {
             Some("a long name")
         );
         assert_eq!(value.get("version"), Some(&Json::Number("1".to_string())));
+    }
+
+    #[test]
+    fn flow_lists_parse_flow_map_items() {
+        // Ontology roles are written in this shape upstream:
+        // a flow list holding a flow map.
+        let text = "roles: [ { concept: DateTime } ]\n";
+        let value = parse(text).expect("parses");
+        let roles = value
+            .get("roles")
+            .and_then(Json::as_list)
+            .expect("roles list");
+        assert_eq!(roles.len(), 1);
+        assert_eq!(
+            roles[0].get("concept").and_then(Json::as_str),
+            Some("DateTime")
+        );
+        // A comma inside a quoted item or a nested collection
+        // does not split the outer list.
+        let text = "vals: [ 'a, b', [1, 2], c ]\n";
+        let value = parse(text).expect("parses");
+        let vals = value.get("vals").and_then(Json::as_list).expect("vals");
+        assert_eq!(vals.len(), 3);
+        assert_eq!(vals[0].as_str(), Some("a, b"));
     }
 
     #[test]

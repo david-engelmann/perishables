@@ -25,6 +25,8 @@ __all__ = [
     "MappingCounts",
     "MappingReport",
     "NoteRecord",
+    "OntologyCounts",
+    "OntologyReport",
     "OsiCounts",
     "OsiReport",
     "PerishablesError",
@@ -34,6 +36,7 @@ __all__ = [
     "audit",
     "audit_osi",
     "audit_osi_mapping",
+    "audit_osi_ontology",
     "audit_sarif",
     "completions",
     "corpus",
@@ -278,6 +281,44 @@ class MappingReport:
             codes = ", ".join(f.code for f in self.findings) or "unknown"
             raise PerishablesError(
                 f"perishables audit-osi-mapping failed ({len(self.findings)} findings: {codes})",
+                exit_code=self.exit_code,
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class OntologyCounts:
+    """Entity counts for an audited OSI ontology document."""
+
+    concepts: int
+    relationships: int
+    prefixes: int
+
+
+@dataclass(frozen=True, slots=True)
+class OntologyReport:
+    """Structured report produced by ``perishables audit-osi-ontology``."""
+
+    schema_version: str
+    tool_version: str
+    command: str
+    ecosystem: str | None
+    result: str
+    counts: OntologyCounts | None
+    findings: tuple[FindingRecord, ...]
+    notes: tuple[NoteRecord, ...]
+    exit_code: int
+
+    @property
+    def passed(self) -> bool:
+        """True when zero ontology audit findings were emitted."""
+        return self.result == "PASS" and self.exit_code == 0
+
+    def raise_for_findings(self) -> None:
+        """Raise ``PerishablesError`` when the ontology audit convicted findings."""
+        if not self.passed:
+            codes = ", ".join(f.code for f in self.findings) or "unknown"
+            raise PerishablesError(
+                f"perishables audit-osi-ontology failed ({len(self.findings)} findings: {codes})",
                 exit_code=self.exit_code,
             )
 
@@ -886,6 +927,55 @@ def audit_osi_mapping(
     return _parse_mapping_payload(data, code)
 
 
+def _parse_ontology_payload(data: dict[str, Any], exit_code: int) -> OntologyReport:
+    raw_counts = data.get("counts")
+    counts = (
+        OntologyCounts(
+            concepts=int(raw_counts["concepts"]),
+            relationships=int(raw_counts["relationships"]),
+            prefixes=int(raw_counts["prefixes"]),
+        )
+        if isinstance(raw_counts, dict)
+        else None
+    )
+    findings = tuple(
+        FindingRecord(
+            code=row["code"],
+            detail=row["detail"],
+            item=row.get("item"),
+        )
+        for row in data.get("findings", ())
+    )
+    notes = tuple(
+        NoteRecord(text=row["text"], item=row.get("item"))
+        for row in data.get("notes", ())
+    )
+    return OntologyReport(
+        schema_version=data["schema_version"],
+        tool_version=data["tool_version"],
+        command=data["command"],
+        ecosystem=data.get("ecosystem"),
+        result=data["result"],
+        counts=counts,
+        findings=findings,
+        notes=notes,
+        exit_code=exit_code,
+    )
+
+
+def audit_osi_ontology(
+    ontology: PathInput,
+    *,
+    binary: PathInput | None = None,
+) -> OntologyReport:
+    """Audit an OSI ontology document's internal consistency."""
+    data, code = _invoke_json(
+        ["audit-osi-ontology", os.fspath(ontology), "--format", "json"],
+        binary=binary,
+    )
+    return _parse_ontology_payload(data, code)
+
+
 def grade_sarif(
     paths: PathInput | Sequence[PathInput],
     *,
@@ -947,7 +1037,7 @@ _BASH_COMPLETIONS = """_perishables() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
   fi
 
-  local commands="audit audit-osi audit-osi-mapping completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
+  local commands="audit audit-osi audit-osi-mapping audit-osi-ontology completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale help"
   local ecosystems="dbt ossie snowflake databricks cube looker atscale"
   local formats="text json sarif github"
 
@@ -1039,7 +1129,7 @@ _BASH_COMPLETIONS = """_perishables() {
         COMPREPLY=( $(compgen -f -- "${cur}") )
       fi
       ;;
-    audit-osi|audit-osi-mapping|grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale|grade)
+    audit-osi|audit-osi-mapping|audit-osi-ontology|grade-dbt|grade-ossie|grade-databricks|grade-cube|grade-looker|grade-atscale|grade)
       if [[ "${cur}" == -* ]]; then
         COMPREPLY=( $(compgen -W "--format --output -o -h --help" -- "${cur}") )
       else
@@ -1047,7 +1137,7 @@ _BASH_COMPLETIONS = """_perishables() {
       fi
       ;;
     help)
-      COMPREPLY=( $(compgen -W "audit audit-osi audit-osi-mapping completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "audit audit-osi audit-osi-mapping audit-osi-ontology completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -- "${cur}") )
       ;;
   esac
   return 0
@@ -1067,6 +1157,7 @@ _perishables() {
     'audit:Audit an Open Knowledge Format bundle at a pinned as-of date'
     'audit-osi:Audit an Apache Ossie model against its own declarations (.json or .yaml)'
     'audit-osi-mapping:Audit an Apache Ossie mapping document against its ontology and model'
+    'audit-osi-ontology:Audit an Apache Ossie ontology document internal consistency'
     'completions:Print a shell completion script'
     'corpus:Run the planted-defect reference corpus gate'
     'drift:Check SHA-256 source drift across an OKF bundle'
@@ -1118,6 +1209,13 @@ _perishables() {
             '(-o --output)'{-o,--output=}'[Write report to path]:output file:_files' \
             '(-h --help)'{-h,--help}'[Print help information]' \
             '1:Ossie mapping file:_files'
+          ;;
+        audit-osi-ontology)
+          _arguments \
+            '--format=[Output format]:format:(text json sarif github)' \
+            '(-o --output)'{-o,--output=}'[Write report to path]:output file:_files' \
+            '(-h --help)'{-h,--help}'[Print help information]' \
+            '1:Ossie ontology file:_files'
           ;;
         corpus)
           _arguments \
@@ -1189,6 +1287,7 @@ complete -c perishables -n "__fish_use_subcommand" -s V -l version -d "Print ver
 complete -c perishables -f -n "__fish_use_subcommand" -a audit -d "Audit an Open Knowledge Format bundle at a pinned as-of date"
 complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi -d "Audit an Apache Ossie model against its own declarations (.json or .yaml)"
 complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi-mapping -d "Audit an Apache Ossie mapping document against its ontology and model"
+complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi-ontology -d "Audit an Apache Ossie ontology document internal consistency"
 complete -c perishables -f -n "__fish_use_subcommand" -a corpus -d "Run the planted-defect reference corpus gate"
 complete -c perishables -f -n "__fish_use_subcommand" -a completions -d "Print a shell completion script"
 complete -c perishables -f -n "__fish_use_subcommand" -a drift -d "Check SHA-256 source drift across an OKF bundle"
@@ -1214,12 +1313,13 @@ complete -c perishables -n "__fish_seen_subcommand_from grade grade-snowflake" -
 complete -c perishables -n "__fish_seen_subcommand_from corpus" -x -l format -a "text json" -d "Output format (--format)"
 complete -c perishables -n "__fish_seen_subcommand_from audit-osi" -x -l format -a "text json sarif github" -d "Output format (--format)"
 complete -c perishables -n "__fish_seen_subcommand_from audit-osi-mapping" -x -l format -a "text json sarif github" -d "Output format (--format)"
+complete -c perishables -n "__fish_seen_subcommand_from audit-osi-ontology" -x -l format -a "text json sarif github" -d "Output format (--format)"
 complete -c perishables -n "__fish_seen_subcommand_from completions" -x -a "bash zsh fish powershell" -d "Target shell"
 complete -c perishables -n "__fish_seen_subcommand_from audit drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -x -l format -a "text json sarif github" -d "Output format (--format)"
 
-complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi audit-osi-mapping corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -r -s o -l output -d "Write report to path (--output)"
-complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi audit-osi-mapping completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
-complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit audit-osi audit-osi-mapping completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
+complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi audit-osi-mapping audit-osi-ontology corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -r -s o -l output -d "Write report to path (--output)"
+complete -c perishables -n "__fish_seen_subcommand_from audit audit-osi audit-osi-mapping audit-osi-ontology completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale" -s h -l help -d "Print subcommand help (--help)"
+complete -c perishables -f -n "__fish_seen_subcommand_from help" -a "audit audit-osi audit-osi-mapping audit-osi-ontology completions corpus drift grade grade-dbt grade-ossie grade-snowflake grade-databricks grade-cube grade-looker grade-atscale"
 """
 
 _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName perishables -ScriptBlock {
@@ -1229,6 +1329,7 @@ _POWERSHELL_COMPLETIONS = """Register-ArgumentCompleter -Native -CommandName per
         'audit',
         'audit-osi',
         'audit-osi-mapping',
+        'audit-osi-ontology',
         'completions',
         'corpus',
         'drift',
