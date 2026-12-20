@@ -129,11 +129,11 @@ build against the real trios, and both are fixed in the same
 slice. First, the semantic crate's YAML reader dropped every key
 after a wrapped quoted scalar in a map, which silently cost the
 flights model its ROUTE dataset's six fields (the core audit had
-recorded 45 fields for that model for weeks; the true count is
+recorded 45 fields for that model for weeks, and the true count is
 51). The reader now folds a multi-line quoted scalar the way
 YAML does, in both the map and list positions, pinned by unit
 tests. Second, the first referent rule required a dotted
-referent name to prefix the concept being identified; the SAP
+referent name to prefix the concept being identified. The SAP
 trio identifies a Customer through BusinessPartner.nr, a
 relationship declared on the supertype and listed in the
 subtype's own identify_by. The rule now resolves identifying
@@ -148,3 +148,26 @@ expressions), and sap_business_partner (11 concepts, 2 concept
 mappings, 15 expressions). Each code is pinned by a planted
 defect fixture in crates/perishables-semantic/tests/osi_mapping.rs,
 including a referent prefix outside the supertype chain.
+
+## Checkpoint review repairs
+
+The three checkpoint reviews of the built slice found four
+defects, all repaired in the slice before landing. The YAML
+fold rescanned the accumulated scalar after every line, which
+made a long wrapped description quadratic to read, so the fold
+now scans incrementally in one pass. The fold also consumed
+continuation lines for a quoted scalar that never closes,
+contradicting its own stated first-line reading, so it now
+consumes nothing in that case, and a block indented under any
+scalar value is a parse error rather than silent loss. The
+same reader now folds wrapped plain scalars in a map, closing
+a silent-loss shape the red team demonstrated on the base
+reader while probing this slice. The mapping readers now
+bound tree nesting at 256 levels, so adversarial nesting is a
+parse error instead of a stack overflow. The expression
+scanner now drops SQL comments before extracting references
+and reads double-quoted spans as the identifiers they delimit.
+And a concept mapping naming a built-in concept is no longer
+convicted, since every ontology implicitly declares the
+built-ins. Its expressions are still field-checked, as with a
+built-in object mapping.

@@ -269,11 +269,23 @@ fn ontology_from(root: &Json) -> Result<OntologyModel, String> {
     })
 }
 
-fn referent_from(value: &Json) -> Result<ReferentMapping, String> {
+/// The deepest mapping tree the readers accept. Real link
+/// trees mirror an ontology's relationship nesting and stay in
+/// single digits. The bound turns adversarial nesting into a
+/// parse error instead of a stack overflow in the recursive
+/// readers and walks.
+const MAX_TREE_DEPTH: usize = 256;
+
+fn referent_from(value: &Json, depth: usize) -> Result<ReferentMapping, String> {
+    if depth > MAX_TREE_DEPTH {
+        return Err(format!(
+            "mapping tree nests deeper than {MAX_TREE_DEPTH} levels"
+        ));
+    }
     let mut referent_mappings = Vec::new();
     if let Some(items) = shape_list(value, "referent_mappings", "referent mapping")? {
         for item in items {
-            referent_mappings.push(referent_from(item)?);
+            referent_mappings.push(referent_from(item, depth + 1)?);
         }
     }
     Ok(ReferentMapping {
@@ -283,11 +295,11 @@ fn referent_from(value: &Json) -> Result<ReferentMapping, String> {
     })
 }
 
-fn object_from(value: &Json) -> Result<ObjectMapping, String> {
+fn object_from(value: &Json, depth: usize) -> Result<ObjectMapping, String> {
     let mut referent_mappings = Vec::new();
     if let Some(items) = shape_list(value, "referent_mappings", "object mapping")? {
         for item in items {
-            referent_mappings.push(referent_from(item)?);
+            referent_mappings.push(referent_from(item, depth)?);
         }
     }
     Ok(ObjectMapping {
@@ -297,9 +309,14 @@ fn object_from(value: &Json) -> Result<ObjectMapping, String> {
     })
 }
 
-fn link_from(value: &Json) -> Result<LinkMapping, String> {
+fn link_from(value: &Json, depth: usize) -> Result<LinkMapping, String> {
+    if depth > MAX_TREE_DEPTH {
+        return Err(format!(
+            "mapping tree nests deeper than {MAX_TREE_DEPTH} levels"
+        ));
+    }
     let object_mapping = match value.get("object_mapping") {
-        Some(inner) => object_from(inner)?,
+        Some(inner) => object_from(inner, depth)?,
         None => ObjectMapping {
             concept: None,
             expression: None,
@@ -309,7 +326,7 @@ fn link_from(value: &Json) -> Result<LinkMapping, String> {
     let mut children = Vec::new();
     if let Some(items) = shape_list(value, "children", "link mapping")? {
         for item in items {
-            children.push(link_from(item)?);
+            children.push(link_from(item, depth + 1)?);
         }
     }
     Ok(LinkMapping {
@@ -335,13 +352,13 @@ fn mapping_from(root: &Json) -> Result<MappingModel, String> {
         let mut object_mappings = Vec::new();
         if let Some(items) = shape_list(value, "object_mappings", "concept mapping")? {
             for item in items {
-                object_mappings.push(object_from(item)?);
+                object_mappings.push(object_from(item, 0)?);
             }
         }
         let mut link_mappings = Vec::new();
         if let Some(items) = shape_list(value, "link_mappings", "concept mapping")? {
             for item in items {
-                link_mappings.push(link_from(item)?);
+                link_mappings.push(link_from(item, 0)?);
             }
         }
         concept_mappings.push(ConceptMapping {
@@ -366,29 +383,77 @@ fn is_built_in(name: &str) -> bool {
 }
 
 /// Extract the `DATASET.FIELD` references from a mapping
-/// expression. String literals are stripped first, and only an
-/// identifier pair joined by a dot counts: bare identifiers are
-/// SQL keywords, functions, and ontology-side names the audit
-/// does not resolve.
+/// expression. The expression is cleaned first in one pass:
+/// SQL comments (`--` to end of line, `/* ... */` blocks) and
+/// single-quoted string literals are dropped, and double-quoted
+/// spans are kept as the identifiers they delimit in SQL. Only
+/// an identifier pair joined by a dot then counts: bare
+/// identifiers are SQL keywords, functions, and ontology-side
+/// names the audit does not resolve.
 fn expression_refs(expression: &str) -> Vec<(String, String)> {
+    let chars_in: Vec<char> = expression.chars().collect();
     let mut stripped = String::with_capacity(expression.len());
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for ch in expression.chars() {
-        match quote {
-            Some(q) => {
-                if q == '\'' && escaped {
-                    escaped = false;
-                } else if q == '\'' && ch == '\\' {
-                    escaped = true;
-                } else if ch == q {
-                    quote = None;
-                }
+    let mut i = 0;
+    while i < chars_in.len() {
+        let ch = chars_in[i];
+        if ch == '-' && chars_in.get(i + 1) == Some(&'-') {
+            while i < chars_in.len() && chars_in[i] != '\n' {
+                i += 1;
             }
-            None => match ch {
-                '\'' | '"' => quote = Some(ch),
-                _ => stripped.push(ch),
-            },
+            stripped.push(' ');
+        } else if ch == '/' && chars_in.get(i + 1) == Some(&'*') {
+            i += 2;
+            while i < chars_in.len() && !(chars_in[i] == '*' && chars_in.get(i + 1) == Some(&'/')) {
+                i += 1;
+            }
+            i = (i + 2).min(chars_in.len());
+            stripped.push(' ');
+        } else if ch == '\'' {
+            i += 1;
+            let mut escaped = false;
+            while i < chars_in.len() {
+                let c = chars_in[i];
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == '\'' {
+                    if chars_in.get(i + 1) == Some(&'\'') {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                i += 1;
+            }
+            i += 1;
+            stripped.push(' ');
+        } else if ch == '"' {
+            i += 1;
+            let mut escaped = false;
+            while i < chars_in.len() {
+                let c = chars_in[i];
+                if escaped {
+                    escaped = false;
+                    stripped.push(c);
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == '"' {
+                    if chars_in.get(i + 1) == Some(&'"') {
+                        stripped.push('"');
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                } else {
+                    stripped.push(c);
+                }
+                i += 1;
+            }
+            i += 1;
+        } else {
+            stripped.push(ch);
+            i += 1;
         }
     }
     let chars: Vec<char> = stripped.chars().collect();
@@ -467,6 +532,19 @@ pub fn audit_osi_mapping(
     for concept_mapping in &mapping.concept_mappings {
         let cm_item = format!("concept mapping {}", concept_mapping.concept);
         let Some(target) = concepts.get(concept_mapping.concept.as_str()) else {
+            if is_built_in(&concept_mapping.concept) {
+                // A built-in concept is implicitly declared, so
+                // the mapping is legitimate. A built-in declares
+                // no relationships, so only its expressions are
+                // checked, as with a built-in object mapping.
+                for object_mapping in &concept_mapping.object_mappings {
+                    check_object_expressions(object_mapping, &datasets, &cm_item, &mut findings);
+                }
+                for link_mapping in &concept_mapping.link_mappings {
+                    check_link_expressions(link_mapping, &datasets, &cm_item, &mut findings);
+                }
+                continue;
+            }
             findings.push(MappingFinding {
                 code: MappingCode::DanglingConceptMapping,
                 item: cm_item.clone(),
@@ -718,6 +796,38 @@ fn check_referent_mapping(
 /// Check the expressions inside a referent tree without
 /// resolving its relationships, for a tree whose identifying
 /// concept cannot be resolved.
+/// Check only the expressions of one object mapping and its
+/// referent steps, without resolving any relationship. Used
+/// where the concept a mapping names is a built-in, which
+/// declares no relationships to resolve against.
+fn check_object_expressions(
+    object_mapping: &ObjectMapping,
+    datasets: &BTreeMap<&str, &super::osi::OsiDataset>,
+    item: &str,
+    findings: &mut Vec<MappingFinding>,
+) {
+    if let Some(expression) = &object_mapping.expression {
+        check_expression(expression, datasets, item, findings);
+    }
+    for referent in &object_mapping.referent_mappings {
+        check_referent_expressions(referent, datasets, item, findings);
+    }
+}
+
+/// Check only the expressions of one link mapping tree,
+/// without resolving any relationship.
+fn check_link_expressions(
+    link_mapping: &LinkMapping,
+    datasets: &BTreeMap<&str, &super::osi::OsiDataset>,
+    item: &str,
+    findings: &mut Vec<MappingFinding>,
+) {
+    check_object_expressions(&link_mapping.object_mapping, datasets, item, findings);
+    for child in &link_mapping.children {
+        check_link_expressions(child, datasets, item, findings);
+    }
+}
+
 fn check_referent_expressions(
     referent: &ReferentMapping,
     datasets: &BTreeMap<&str, &super::osi::OsiDataset>,

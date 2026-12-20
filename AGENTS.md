@@ -33,7 +33,7 @@ By default, `perishables audit` re-executes `Attested Computation` Python blocks
 
 ## Driving the Python SDK from an agent
 
-The `perishables` Python package wraps the native Rust binary with typed standard-library dataclasses (`AuditReport`, `DriftReport`, `GradeReport`, `CorpusReport`, `OsiReport`) and SARIF helpers:
+The `perishables` Python package wraps the native Rust binary with typed standard-library dataclasses (`AuditReport`, `DriftReport`, `GradeReport`, `CorpusReport`, `OsiReport`, `MappingReport`) and SARIF helpers:
 
 ```python
 import perishables

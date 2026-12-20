@@ -24,6 +24,15 @@ fn audit_fixture(name: &str) -> Vec<MappingFinding> {
     audit_osi_mapping(&mapping, &ontology, &model)
 }
 
+fn audit_text(text: &str) -> Vec<MappingFinding> {
+    let ontology = read_osi_ontology_yaml(&read_fixture("osi-mapping-ontology"))
+        .unwrap_or_else(|e| panic!("parse ontology: {e}"));
+    let model = read_osi_yaml(&read_fixture("osi-mapping-model"))
+        .unwrap_or_else(|e| panic!("parse model: {e}"));
+    let mapping = read_osi_mapping_yaml(text).unwrap_or_else(|e| panic!("parse mapping text: {e}"));
+    audit_osi_mapping(&mapping, &ontology, &model)
+}
+
 fn codes(findings: &[MappingFinding]) -> Vec<(String, String)> {
     findings
         .iter()
@@ -159,6 +168,85 @@ fn a_semantic_model_is_not_an_ontology_document() {
 fn a_semantic_model_is_not_a_mapping_document() {
     let text = read_fixture("osi-mapping-model");
     assert!(read_osi_mapping_yaml(&text).is_err());
+}
+
+#[test]
+fn semantic_model_reference_mismatch_is_flagged() {
+    let text = read_fixture("osi-mapping-clean").replace("name: Trio model", "name: Wrong model");
+    let findings = audit_text(&text);
+    assert_eq!(
+        codes(&findings),
+        vec![(
+            "DOCUMENT_REFERENCE_MISMATCH".to_string(),
+            "mapping trio_mapping".to_string()
+        )],
+        "the model side of the reference check fires: {findings:?}"
+    );
+}
+
+#[test]
+fn built_in_concept_mapping_is_not_convicted() {
+    // Every ontology implicitly includes the built-in concepts,
+    // so a concept mapping naming one is legitimate. Its
+    // expressions are still field-checked.
+    let text = "version: 0.3.0.dev0\nname: trio_mapping\nontology_ref:\n  name: Trio ontology\nsemantic_model_ref:\n  name: Trio model\nconcept_mappings:\n  - concept: String\n    object_mappings:\n      - expression: PERSONS.SSN\n";
+    let findings = audit_text(text);
+    assert!(
+        findings.is_empty(),
+        "built-in concept mapping drew findings: {findings:?}"
+    );
+    let bad = text.replace("PERSONS.SSN", "PERSONS.BADFIELD");
+    let findings = audit_text(&bad);
+    assert_eq!(
+        codes(&findings),
+        vec![(
+            "DANGLING_MAPPING_FIELD".to_string(),
+            "concept mapping String".to_string()
+        )],
+        "a built-in mapping's expressions are still checked: {findings:?}"
+    );
+}
+
+#[test]
+fn comments_and_quoted_identifiers_in_expressions() {
+    // Dotted names inside SQL comments are not references, and
+    // a reference written with quoted identifiers is one.
+    let text = "version: 0.3.0.dev0\nname: trio_mapping\nontology_ref:\n  name: Trio ontology\nsemantic_model_ref:\n  name: Trio model\nconcept_mappings:\n  - concept: Person\n    object_mappings:\n      - expression: PERSONS.SSN -- GHOST.FIELD\n      - expression: PERSONS.SSN /* GHOST.FIELD */\n";
+    let findings = audit_text(text);
+    assert!(
+        findings.is_empty(),
+        "comment text drew findings: {findings:?}"
+    );
+    let quoted = text.replace("PERSONS.SSN -- GHOST.FIELD", "\"PERSONS\".\"BADFIELD\"");
+    let findings = audit_text(&quoted);
+    assert_eq!(
+        codes(&findings),
+        vec![(
+            "DANGLING_MAPPING_FIELD".to_string(),
+            "concept mapping Person".to_string()
+        )],
+        "a quoted-identifier reference is checked: {findings:?}"
+    );
+}
+
+#[test]
+fn deeply_nested_mapping_tree_is_a_parse_error() {
+    // Adversarial nesting is refused by the reader instead of
+    // overflowing the stack in the recursive walks.
+    let mut text = String::from(
+        "{\"ontology_ref\":{\"name\":\"Trio ontology\"},\"semantic_model_ref\":{\"name\":\"Trio model\"},\"concept_mappings\":[{\"concept\":\"Person\",\"link_mappings\":[",
+    );
+    let depth = 300;
+    for _ in 0..depth {
+        text.push_str("{\"object_mapping\":{\"expression\":\"PERSONS.SSN\"},\"children\":[");
+    }
+    text.push_str("{\"object_mapping\":{\"expression\":\"PERSONS.SSN\"}}");
+    for _ in 0..depth {
+        text.push_str("]}");
+    }
+    text.push_str("]}]}");
+    let parsed = perishables_semantic::read_osi_mapping(&text);
+    assert!(parsed.is_err(), "nesting past the bound is refused");
 }
 
 #[test]

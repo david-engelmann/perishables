@@ -62,8 +62,8 @@ The OSI mapping audit checks a mapping document against the ontology and the sem
 
 | Finding code | Planted-defect fixture(s) | What the gate proves |
 | --- | --- | --- |
-| `DOCUMENT_REFERENCE_MISMATCH` | `osi-mapping-ref-mismatch.yaml` | A mapping whose `ontology_ref` name differs from the ontology document's own name is flagged. |
-| `DANGLING_CONCEPT_MAPPING` | `osi-mapping-dangling-concept.yaml` | A concept mapping naming a concept the ontology does not declare is flagged, and its own checks are not cascaded. |
+| `DOCUMENT_REFERENCE_MISMATCH` | `osi-mapping-ref-mismatch.yaml`, plus the model-side variant pinned in `crates/perishables-semantic/tests/osi_mapping.rs` | A mapping whose `ontology_ref` name differs from the ontology document's own name, or whose `semantic_model_ref` name differs from the semantic model's own name, is flagged. |
+| `DANGLING_CONCEPT_MAPPING` | `osi-mapping-dangling-concept.yaml` | A concept mapping naming a concept the ontology does not declare is flagged, and its own checks are not cascaded. The built-in concepts are implicitly declared, so a mapping naming one draws no finding and only its expressions are checked. |
 | `DANGLING_REFERENT_RELATIONSHIP` | `osi-mapping-dangling-referent.yaml`, `osi-mapping-dangling-referent-prefix.yaml` | A referent mapping naming a relationship outside the identified concept's `identify_by`, or prefixing it with a concept outside the supertype chain, is flagged. The clean fixture pins the inherited form (a subtype identified through its supertype's relationship). |
 | `DANGLING_LINK_RELATIONSHIP` | `osi-mapping-dangling-link.yaml` | A link mapping naming a relationship not grouped under the mapped concept is flagged. |
 | `LINK_LEVEL_MISMATCH` | `osi-mapping-link-level.yaml` | A link mapping naming a relationship whose arity differs from the mapping's tree level is flagged. |
