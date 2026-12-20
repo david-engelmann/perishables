@@ -206,6 +206,8 @@ A refresh of the interop run on 2026-11-30, against the upstream tree at 4366dda
 
 A further refresh on 2026-12-01, against the upstream tree at a12b9e4, found no movement. The upstream tree had advanced 53 files past 4366dda, mostly in its validation tooling, and gained one document, a wide-table stores model authored as the ambiguous twin of the clean stores model. The audit reproduces every earlier result exactly at the new head: the portability ladder clean on all nine rungs, the Scott model clean, both wide-table stores models clean (the twin's ambiguity lives in a mapping layer this audit does not grade), the retail model clean, the examples clean, and the TPC-DS model at its six synonym findings. One example file, flights.yaml, is not a semantic model document and the reader refuses it as a parse error rather than passing it silently.
 
+A correction on 2026-12-20, found while building the mapping audit recorded in docs/DESIGN-OSI-ONTOLOGY.md: the flights field count above was wrong for as long as it stood. The flights model's ROUTE dataset writes its description as a quoted scalar wrapped across two lines, and the crate's YAML reader dropped every key after a wrapped quoted scalar in a map, silently losing the dataset's six fields. The reader now folds multi-line quoted scalars, and the flights example reads as 6 datasets and 51 fields. Every verdict recorded above is unchanged, because no earlier check read the lost fields; the mapping audit's expression check is the first surface that could see the loss, and it caught it on its first run.
+
 Two further review dispositions belong in this record. The spec
 fidelity review asked for AGG targets in dataset scope to be
 validated against declared metrics. That reading does not

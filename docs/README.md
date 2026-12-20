@@ -19,7 +19,7 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | [DESIGN-GRAPHITI.md](DESIGN-GRAPHITI.md) | Graphiti's bi-temporal invalidation compared with this auditor's supersession rules, traced over one shared episode set. |
 | [DESIGN-LEMMA-EVIDENCE.md](DESIGN-LEMMA-EVIDENCE.md) | Design note on accepting Lemma-signed bundles (Verifiable OKF extension) as an evidence class. No build yet. |
 | [DESIGN-TRIPLE-TERMS.md](DESIGN-TRIPLE-TERMS.md) | Design note on RDF 1.2 triple terms as the interchange form for claim-level provenance. No build yet. |
-| [DESIGN-OSI-ONTOLOGY.md](DESIGN-OSI-ONTOLOGY.md) | Design note scoping the OSI ontology and mapping layer beside `audit-osi`. Build deferred. |
+| [DESIGN-OSI-ONTOLOGY.md](DESIGN-OSI-ONTOLOGY.md) | Design record for the OSI ontology and mapping layer beside `audit-osi`. The mapping trio audit is built as `audit-osi-mapping`; the ontology document's internal checks remain scoped and unbuilt. |
 
 ## Crate, Corpus, and Agent Guides
 

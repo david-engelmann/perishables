@@ -98,3 +98,53 @@ should be the mapping trio's cross-document checks, proven against
 the flights and sap_business_partner trios with planted dangling
 references, with the ontology document's internal checks as the
 second slice.
+
+## Build (2026-12-20)
+
+The second firing condition has fired. Upstream commit 89ec03f
+(2026-12-17) records that standalone mapping documents are now
+parsed and serialized by the project's Python SDK
+(OssieMappingDocument), cross-checked by validation/validate.py,
+and supported by migrated converters, and the project dropped the
+stale note this scoping deferred on. A third example trio
+(people) has also appeared. The first slice is built as scoped
+here, against the upstream tree at f2510fd.
+
+The build is a new module, `osi_mapping.rs` in
+perishables-semantic, with readers for ontology and mapping
+documents in JSON or YAML, an `audit_osi_mapping` entry point
+taking the three parsed documents, and a CLI subcommand
+`audit-osi-mapping` that resolves the mapping's two document
+references through their iris against the mapping file's
+directory. The code set is closed at six:
+DOCUMENT_REFERENCE_MISMATCH, DANGLING_CONCEPT_MAPPING,
+DANGLING_REFERENT_RELATIONSHIP, DANGLING_LINK_RELATIONSHIP,
+LINK_LEVEL_MISMATCH, and DANGLING_MAPPING_FIELD, exactly the
+cross-document families this note scoped. The Python SDK carries
+the surface as `audit_osi_mapping`. The ontology document's
+internal checks remain the second slice, still unbuilt.
+
+Two defects outside the new module surfaced while proving the
+build against the real trios, and both are fixed in the same
+slice. First, the semantic crate's YAML reader dropped every key
+after a wrapped quoted scalar in a map, which silently cost the
+flights model its ROUTE dataset's six fields (the core audit had
+recorded 45 fields for that model for weeks; the true count is
+51). The reader now folds a multi-line quoted scalar the way
+YAML does, in both the map and list positions, pinned by unit
+tests. Second, the first referent rule required a dotted
+referent name to prefix the concept being identified; the SAP
+trio identifies a Customer through BusinessPartner.nr, a
+relationship declared on the supertype and listed in the
+subtype's own identify_by. The rule now resolves identifying
+relationships through the supertype chain, for both the bare and
+dotted forms, and a dotted prefix must name the target or one of
+its supertypes declaring the relationship.
+
+With both repairs in, all three upstream example trios audit
+clean: flights (44 concepts, 11 concept mappings, 60
+expressions), people (7 concepts, 3 concept mappings, 13
+expressions), and sap_business_partner (11 concepts, 2 concept
+mappings, 15 expressions). Each code is pinned by a planted
+defect fixture in crates/perishables-semantic/tests/osi_mapping.rs,
+including a referent prefix outside the supertype chain.

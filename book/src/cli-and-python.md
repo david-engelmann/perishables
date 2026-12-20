@@ -15,6 +15,7 @@
 | `grade-dbt` | `perishables grade-dbt <MANIFEST.JSON> [OPTIONS]` | Grade dbt `manifest.json` or `semantic_manifest.json` |
 | `grade-ossie` | `perishables grade-ossie <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Grade Apache Ossie JSON or YAML semantic models |
 | `audit-osi` | `perishables audit-osi <MODEL.JSON\|MODEL.YAML> [OPTIONS]` | Audit an Apache Ossie model against its own declarations (`text`, `json`, `sarif`, `github`) |
+| `audit-osi-mapping` | `perishables audit-osi-mapping <MAPPING.JSON\|MAPPING.YAML> [OPTIONS]` | Audit an Apache Ossie mapping document against the ontology and semantic model it references, resolved through the mapping's ref iris (`text`, `json`, `sarif`, `github`) |
 | `grade-snowflake` | `perishables grade-snowflake <VIEW.YAML> [--changed-at <TS>] [OPTIONS]` | Grade Snowflake semantic view YAML exports |
 | `grade-databricks` | `perishables grade-databricks <SPACE.JSON> [OPTIONS]` | Grade Databricks Genie `serialized_space` JSON |
 | `grade-cube` | `perishables grade-cube <FILE...> [OPTIONS]` | Grade single or multi-file Cube `/v1/meta` JSON, `.yaml`, or declarative `.js` projects |
@@ -85,6 +86,17 @@
 | `SHARED_NAMESPACE_COLLISION` | Two fields, two dataset-scoped metrics, or a field and a dataset-scoped metric share a name in one dataset, or dataset or model-scoped metric names repeat |
 | `SYNONYM_CLAIM_CONFLICT` | `ai_context` synonym names a different declared dataset, field, or metric, or is claimed by two distinct bearers |
 
+### OSI mapping audit (`6` codes)
+
+| Code | Trigger |
+| --- | --- |
+| `DOCUMENT_REFERENCE_MISMATCH` | A mapping's `ontology_ref` or `semantic_model_ref` name differs from the referenced document's own name |
+| `DANGLING_CONCEPT_MAPPING` | Concept mapping or object mapping names a concept the ontology does not declare |
+| `DANGLING_REFERENT_RELATIONSHIP` | Referent mapping names a relationship outside the identified concept's `identify_by`, resolved through the supertype chain, or carries neither an expression nor referent mappings |
+| `DANGLING_LINK_RELATIONSHIP` | Link mapping names a relationship not grouped under the mapped concept |
+| `LINK_LEVEL_MISMATCH` | Link mapping names a relationship whose arity differs from the mapping's tree level |
+| `DANGLING_MAPPING_FIELD` | Mapping expression references an undeclared dataset or a field its dataset does not declare |
+
 ## Python SDK reference (`perishables`)
 
 All functions live at the top level of `import perishables` and rely exclusively on the Python standard library.
@@ -93,6 +105,7 @@ All functions live at the top level of `import perishables` and rely exclusively
 
 - `audit(bundle_path, *, as_of, no_exec=False, timing=False, binary=None) -> AuditReport`
 - `audit_osi(model, *, binary=None) -> OsiReport`
+- `audit_osi_mapping(mapping, *, binary=None) -> MappingReport`
 - `audit_sarif(bundle, *, as_of, no_exec=False, output=None, binary=None) -> dict[str, Any]`
 - `attest(bundle_path, *, as_of, dsse=False, no_exec=False, binary=None) -> tuple[dict[str, Any], ...]`
 - `drift(bundle_path, *, binary=None) -> DriftReport`
@@ -112,6 +125,6 @@ All functions live at the top level of `import perishables` and rely exclusively
 
 ### Report types and error handling
 
-- `AuditReport.passed`, `GradeReport.passed`, `CorpusReport.passed`, `OsiReport.passed`, and `DriftReport.clean` return `bool`.
-- Calling `.raise_for_findings()` on an `AuditReport`, `GradeReport`, `OsiReport`, or `DriftReport` raises `PerishablesError` (`exit_code=1`) when any gate finding is present.
+- `AuditReport.passed`, `GradeReport.passed`, `CorpusReport.passed`, `OsiReport.passed`, `MappingReport.passed`, and `DriftReport.clean` return `bool`.
+- Calling `.raise_for_findings()` on an `AuditReport`, `GradeReport`, `OsiReport`, `MappingReport`, or `DriftReport` raises `PerishablesError` (`exit_code=1`) when any gate finding is present.
 - Invalid CLI arguments, missing files, or malformed JSON/YAML/LookML inputs raise `PerishablesError` with `exit_code=2`.

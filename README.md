@@ -208,7 +208,7 @@ All JSON outputs carry `"schema_version": "1"` and sort findings deterministical
 
 ---
 
-## Complete Finding Taxonomy (26 Deterministic Codes)
+## Complete Finding Taxonomy (32 Deterministic Codes)
 
 All finding codes are closed under semantic versioning and mapped 1-to-1 to fixtures in [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md):
 
@@ -253,6 +253,17 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | `SHARED_NAMESPACE_COLLISION` | Two fields, two dataset-scoped metrics, or a field and a dataset-scoped metric share a name in one dataset, or dataset names or model-scoped metric names repeat, compared case-insensitively. |
 | `SYNONYM_CLAIM_CONFLICT` | An `ai_context` synonym names a different declared dataset, field, or metric, or two distinct bearers claim the same synonym. |
 
+### OSI Mapping Audit Findings (`perishables-semantic`, via `audit-osi-mapping`)
+
+| Code | Trigger condition |
+| --- | --- |
+| `DOCUMENT_REFERENCE_MISMATCH` | A mapping document's `ontology_ref` or `semantic_model_ref` name differs from the referenced document's own name. |
+| `DANGLING_CONCEPT_MAPPING` | A concept mapping names a concept the ontology does not declare, or an object mapping names an undeclared concept. |
+| `DANGLING_REFERENT_RELATIONSHIP` | A referent mapping names a relationship that is not one of the identified concept's `identify_by` relationships (resolved through the supertype chain), prefixes it with a concept outside that chain, or carries neither an expression nor referent mappings. |
+| `DANGLING_LINK_RELATIONSHIP` | A link mapping names a relationship not grouped under the concept its mapping covers. |
+| `LINK_LEVEL_MISMATCH` | A link mapping names a relationship whose arity differs from the mapping's tree level. |
+| `DANGLING_MAPPING_FIELD` | A mapping expression references a dataset the semantic model does not declare, or a field the dataset does not declare. |
+
 ---
 
 ## Zero-Dependency Workspace & Specifications
@@ -261,7 +272,7 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | --- | --- | --- |
 | [`perishables-core`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables-core/README.md) | `0` (`std` only) | OKF v0.3 parser, civil-day calendar math, FIPS 180-4 SHA-256, `recompute_tier`, currency, supersession, and drift checks. |
 | [`perishables-semantic`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables-semantic/README.md) | `0` (`std` only) | Native JSON, YAML, JS `cube()`/`view()`, and LookML lexers/parsers plus format-blind `Definition` grading. |
-| [`perishables`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables/README.md) | `0` (`std` only) | CLI binary (`audit`, `drift`, `init`, `refresh-hashes`, `mcp`, `grade*`, `audit-osi`), AST Python runner, JSON & SARIF 2.1.0 renderers, and shell completions. |
+| [`perishables`](https://github.com/david-engelmann/perishables/blob/main/crates/perishables/README.md) | `0` (`std` only) | CLI binary (`audit`, `drift`, `init`, `refresh-hashes`, `mcp`, `grade*`, `audit-osi`, `audit-osi-mapping`), AST Python runner, JSON & SARIF 2.1.0 renderers, and shell completions. |
 
 - **Specifications:** [Published Documentation Book](https://david-engelmann.github.io/perishables/) · [Interactive WASM Playground](https://david-engelmann.github.io/perishables/playground.html) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-NOTES.md) · [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ARCHITECTURE.md) · [`docs/DESIGN.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN.md) · [`docs/ATTESTATION.md`](https://github.com/david-engelmann/perishables/blob/main/docs/ATTESTATION.md) · [`docs/DESIGN-OSI.md`](https://github.com/david-engelmann/perishables/blob/main/docs/DESIGN-OSI.md) · [`docs/CROSS-ECOSYSTEM.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CROSS-ECOSYSTEM.md) · [`docs/LOOKML.md`](https://github.com/david-engelmann/perishables/blob/main/docs/LOOKML.md) · [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md)
 - **Guides & Policies:** [`docs/COMPARISON.md`](https://github.com/david-engelmann/perishables/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/perishables/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/perishables/tree/main/examples) · [`fuzz/`](https://github.com/david-engelmann/perishables/tree/main/fuzz) · [`AGENTS.md`](https://github.com/david-engelmann/perishables/blob/main/AGENTS.md) · [`SECURITY.md`](https://github.com/david-engelmann/perishables/blob/main/SECURITY.md)
