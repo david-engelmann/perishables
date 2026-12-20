@@ -1,0 +1,40 @@
+version: 0.3.0.dev0
+name: trio_mapping
+ontology_ref:
+  name: Trio ontology
+  iri: ./osi-mapping-ontology.yaml
+semantic_model_ref:
+  name: Trio model
+  iri: ./osi-mapping-model.yaml
+concept_mappings:
+  - concept: Person
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: PERSONS.SSN
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: PERSONS.SSN
+        children:
+          - object_mapping:
+              concept: Salary
+              expression: PERSONS.SALARY
+            relationship: earns
+          - object_mapping:
+              concept: Department
+              referent_mappings:
+                - relationship: code
+                  expression: PERSONS.DEPT_CODE
+            relationship: works_in
+  - concept: Department
+    object_mappings:
+      - referent_mappings:
+          - relationship: code
+            expression: DEPARTMENTS.CODE
+  - concept: Employee
+    object_mappings:
+      - referent_mappings:
+          - relationship: Person.nr
+            expression: PERSONS.SSN

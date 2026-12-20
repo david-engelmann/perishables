@@ -36,6 +36,7 @@ mod json;
 mod looker;
 mod lookml;
 mod osi;
+mod osi_mapping;
 mod ossie;
 mod snowflake;
 mod yaml;
@@ -53,6 +54,12 @@ pub use lookml::{Item, Value, parse_tree, read_lookml_definition, read_lookml_pr
 pub use osi::{
     OsiCode, OsiDataset, OsiField, OsiFinding, OsiMetric, OsiModel, OsiRelationship, audit_osi,
     osi_notes, read_osi_model, read_osi_yaml,
+};
+pub use osi_mapping::{
+    ConceptMapping, LinkMapping, MappingCode, MappingFinding, MappingModel, ObjectMapping,
+    OntoConcept, OntoRelationship, OntologyModel, ReferentMapping, audit_osi_mapping,
+    mapping_expression_count, mapping_notes, read_osi_mapping, read_osi_mapping_yaml,
+    read_osi_ontology, read_osi_ontology_yaml,
 };
 pub use ossie::{read_ossie_definition, read_ossie_yaml};
 pub use snowflake::read_snowflake_definition;

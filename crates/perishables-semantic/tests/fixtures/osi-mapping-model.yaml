@@ -1,0 +1,14 @@
+version: 0.3.0.dev0
+name: Trio model
+datasets:
+  - name: PERSONS
+    source: hr.persons
+    fields:
+      - name: SSN
+      - name: SALARY
+      - name: DEPT_CODE
+  - name: DEPARTMENTS
+    source: hr.departments
+    fields:
+      - name: CODE
+      - name: NAME

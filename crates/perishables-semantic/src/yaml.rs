@@ -147,11 +147,116 @@ fn parse_list(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, St
             items.push(value);
             *pos = scan;
         } else {
-            items.push(parse_scalar(&rest)?);
+            let scalar = fold_scalar(lines, pos, indent, &rest);
+            items.push(parse_scalar(&scalar)?);
             *pos += 1;
         }
     }
     Ok(Json::List(items))
+}
+
+/// Incremental scan for a quoted scalar's closing quote. The
+/// state advances character by character over text fed in
+/// pieces, so folding a scalar wrapped over many lines costs
+/// one pass, never a rescan of the accumulated text.
+/// Double-quoted scalars honor backslash escapes and
+/// single-quoted scalars honor the doubled quote.
+struct QuoteScan {
+    quote: char,
+    escaped: bool,
+    pending_single: bool,
+    closed: bool,
+}
+
+impl QuoteScan {
+    /// Start a scan on a scalar whose first character is its
+    /// opening quote.
+    fn new(quote: char) -> Self {
+        QuoteScan {
+            quote,
+            escaped: false,
+            pending_single: false,
+            closed: false,
+        }
+    }
+
+    /// Feed the text after the opening quote.
+    fn feed(&mut self, text: &str) {
+        for ch in text.chars() {
+            if self.closed {
+                return;
+            }
+            if self.quote == '"' {
+                if self.escaped {
+                    self.escaped = false;
+                } else if ch == '\\' {
+                    self.escaped = true;
+                } else if ch == '"' {
+                    self.closed = true;
+                }
+            } else if self.pending_single {
+                if ch == '\'' {
+                    self.pending_single = false;
+                } else {
+                    self.closed = true;
+                }
+            } else if ch == '\'' {
+                self.pending_single = true;
+            }
+        }
+    }
+
+    /// Whether the closing quote has been seen. A trailing
+    /// single quote at the end of the fed text closes the
+    /// scalar, since nothing follows to double it.
+    fn is_closed(&self) -> bool {
+        self.closed || self.pending_single
+    }
+}
+
+/// Fold a scalar that wraps across lines. YAML folds a
+/// multi-line scalar by joining the lines with one space. A
+/// reader that takes only the first line silently loses every
+/// key after the scalar in the same map. Continuation lines are
+/// the following lines more indented than the key. A quoted
+/// scalar that never closes keeps its first line alone, the
+/// historical reading, and consumes no continuation. `pos`
+/// indexes the line carrying `first`; it advances past every
+/// consumed continuation.
+fn fold_scalar(lines: &[Line], pos: &mut usize, indent: usize, first: &str) -> String {
+    let mut chars = first.chars();
+    match chars.next() {
+        Some(q @ ('"' | '\'')) => {
+            let mut scan = QuoteScan::new(q);
+            scan.feed(chars.as_str());
+            if scan.is_closed() {
+                return first.to_string();
+            }
+            let mut scalar = first.to_string();
+            let mut j = *pos;
+            while j + 1 < lines.len() && lines[j + 1].indent > indent {
+                j += 1;
+                scalar.push(' ');
+                scalar.push_str(&lines[j].text);
+                scan.feed(" ");
+                scan.feed(&lines[j].text);
+                if scan.is_closed() {
+                    *pos = j;
+                    return scalar;
+                }
+            }
+            first.to_string()
+        }
+        _ => {
+            let mut scalar = first.to_string();
+            while *pos + 1 < lines.len() && lines[*pos + 1].indent > indent {
+                scalar.push(' ');
+                scalar.push_str(&lines[*pos + 1].text);
+                *pos += 1;
+            }
+            scalar
+        }
+    }
 }
 
 fn parse_map(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, String> {
@@ -183,7 +288,11 @@ fn parse_map(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, Str
             let value = block_scalar(lines, pos, indent, rest.starts_with('>'));
             entries.push((key, Json::Str(value)));
         } else {
-            let value = parse_scalar(rest)?;
+            let scalar = fold_scalar(lines, pos, indent, rest);
+            if *pos + 1 < lines.len() && lines[*pos + 1].indent > indent {
+                return Err(format!("unexpected indentation after the value of {key}"));
+            }
+            let value = parse_scalar(&scalar)?;
             entries.push((key, value));
             *pos += 1;
         }
@@ -319,6 +428,103 @@ mod tests {
             queries[0].get("sql").and_then(Json::as_str),
             Some("SELECT 1")
         );
+    }
+
+    #[test]
+    fn wrapped_quoted_scalars_fold_and_later_keys_survive() {
+        // A quoted scalar may wrap across lines; the fold joins
+        // the lines with one space and every key after the scalar
+        // in the same map survives. The flights example's ROUTE
+        // dataset is the real-world shape.
+        let text = "name: model\ndatasets:\n- name: ROUTE\n  description: \"Represents one or more flights between a pair of departure\n    arrival airports.\"\n  fields:\n  - name: id\n";
+        let value = parse(text).expect("parses");
+        let datasets = value
+            .get("datasets")
+            .and_then(Json::as_list)
+            .expect("datasets");
+        assert_eq!(datasets.len(), 1);
+        assert_eq!(
+            datasets[0].get("description").and_then(Json::as_str),
+            Some("Represents one or more flights between a pair of departure arrival airports.")
+        );
+        let fields = datasets[0]
+            .get("fields")
+            .and_then(Json::as_list)
+            .expect("fields survive the wrapped description");
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].get("name").and_then(Json::as_str), Some("id"));
+    }
+
+    #[test]
+    fn wrapped_single_quoted_scalars_fold_too() {
+        let text = "name: 'a long\n  name'\nversion: 1\n";
+        let value = parse(text).expect("parses");
+        assert_eq!(
+            value.get("name").and_then(Json::as_str),
+            Some("a long name")
+        );
+        assert_eq!(value.get("version"), Some(&Json::Number("1".to_string())));
+    }
+
+    #[test]
+    fn wrapped_quoted_scalar_as_a_list_item_folds() {
+        // The fold also applies to a bare quoted item in a block
+        // sequence, and the items after it survive.
+        let text = "name: model\ntags:\n- \"one long\n  wrapped tag\"\n- second\n";
+        let value = parse(text).expect("parses");
+        let tags = value
+            .get("tags")
+            .and_then(Json::as_list)
+            .expect("tags survive the wrapped item");
+        assert_eq!(tags.len(), 2);
+        assert_eq!(tags[0].as_str(), Some("one long wrapped tag"));
+        assert_eq!(tags[1].as_str(), Some("second"));
+    }
+
+    #[test]
+    fn never_closing_quoted_scalar_keeps_its_first_line() {
+        // A quoted scalar that never closes keeps its first line
+        // alone, the historical reading, and consumes nothing.
+        let text = "name: model\ndescription: \"never closes\n";
+        let value = parse(text).expect("parses");
+        assert_eq!(
+            value.get("description").and_then(Json::as_str),
+            Some("\"never closes")
+        );
+    }
+
+    #[test]
+    fn deeper_lines_after_a_scalar_value_are_a_parse_error() {
+        // A block indented under a scalar value is not valid
+        // YAML. The reader refuses it rather than folding the
+        // block into the scalar or dropping it silently, either
+        // of which would manufacture findings downstream.
+        let text = "- name: ROUTE\n  description: \"never closes\n    fields:\n    - name: id\n";
+        assert!(parse(text).is_err(), "misindented block is refused");
+        let text = "- name: ROUTE\n  description: \"closed\"\n    fields:\n    - name: id\n";
+        assert!(
+            parse(text).is_err(),
+            "block under a closed scalar is refused"
+        );
+    }
+
+    #[test]
+    fn wrapped_plain_scalars_fold_and_later_keys_survive() {
+        // A plain scalar wraps the same way a quoted one does.
+        // Before the fold, the reader took the first line and
+        // silently lost every key after the scalar in the map.
+        let text = "name: model\ndataset:\n  description: Represents one or more flights between\n    a pair of airports.\n  fields:\n  - name: id\n";
+        let value = parse(text).expect("parses");
+        let dataset = value.get("dataset").expect("dataset map");
+        assert_eq!(
+            dataset.get("description").and_then(Json::as_str),
+            Some("Represents one or more flights between a pair of airports.")
+        );
+        let fields = dataset
+            .get("fields")
+            .and_then(Json::as_list)
+            .expect("fields survive the wrapped plain scalar");
+        assert_eq!(fields.len(), 1);
     }
 
     #[test]

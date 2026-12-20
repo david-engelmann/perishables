@@ -25,6 +25,7 @@ fn binary_completions_output_matches_the_library_scripts() {
 const EXPECTED_SUBCOMMANDS: &[&str] = &[
     "audit",
     "audit-osi",
+    "audit-osi-mapping",
     "completions",
     "corpus",
     "drift",

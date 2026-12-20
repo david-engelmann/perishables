@@ -1,0 +1,46 @@
+version: 0.3.0.dev0
+name: Trio ontology
+concepts:
+  - name: Person
+    type: EntityType
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles:
+          - concept: SocialSecurityNr
+        multiplicity: OneToOne
+        verbalizes: ["{Person} is identified by {SocialSecurityNr}"]
+      - name: earns
+        roles:
+          - concept: Salary
+        multiplicity: ManyToOne
+        verbalizes: ["{Person} earns {Salary}"]
+      - name: works_in
+        roles:
+          - concept: Department
+        multiplicity: ManyToOne
+        verbalizes: ["{Person} works in {Department}"]
+  - name: SocialSecurityNr
+    type: ValueType
+    extends: [Integer]
+  - name: Salary
+    type: ValueType
+    extends: [Decimal]
+  - name: Department
+    type: EntityType
+    identify_by: [code]
+    relationships:
+      - name: code
+        roles:
+          - concept: DeptCode
+        multiplicity: OneToOne
+        verbalizes: ["{Department} has code {DeptCode}"]
+      - name: title
+        verbalizes: ["{Department} is titled"]
+  - name: DeptCode
+    type: ValueType
+    extends: [String]
+  - name: Employee
+    type: EntityType
+    extends: [Person]
+    identify_by: [nr]

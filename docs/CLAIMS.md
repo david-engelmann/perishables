@@ -56,6 +56,19 @@ The OSI audit checks an Apache Ossie document in the current core specification 
 | `SHARED_NAMESPACE_COLLISION` | `osi-namespace-collision.yaml`, `osi-duplicate-dataset.yaml` | Two fields, two dataset-scoped metrics, or a field and a dataset-scoped metric sharing one name inside a dataset's shared namespace is flagged, as are duplicate dataset names and duplicate model-scoped metric names, both of which their schemas define as unique identifiers. |
 | `SYNONYM_CLAIM_CONFLICT` | `osi-synonym-names-another.yaml`, `osi-synonym-shared.yaml`, `osi-relationship-synonym.yaml` | A synonym naming a different declared entity, or claimed by two entities, is flagged per claim, at every bearer level including relationships. |
 
+## OSI mapping audit finding codes (`audit-osi-mapping`)
+
+The OSI mapping audit checks a mapping document against the ontology and the semantic model it references. Its codes live in their own closed set beside the OSI audit codes above. Fixtures share the trio files `osi-mapping-ontology.yaml` and `osi-mapping-model.yaml` in `crates/perishables-semantic/tests/fixtures/` and the enforcing suite is `crates/perishables-semantic/tests/osi_mapping.rs`. The design record is `docs/DESIGN-OSI-ONTOLOGY.md`.
+
+| Finding code | Planted-defect fixture(s) | What the gate proves |
+| --- | --- | --- |
+| `DOCUMENT_REFERENCE_MISMATCH` | `osi-mapping-ref-mismatch.yaml`, plus the model-side variant pinned in `crates/perishables-semantic/tests/osi_mapping.rs` | A mapping whose `ontology_ref` name differs from the ontology document's own name, or whose `semantic_model_ref` name differs from the semantic model's own name, is flagged. |
+| `DANGLING_CONCEPT_MAPPING` | `osi-mapping-dangling-concept.yaml` | A concept mapping naming a concept the ontology does not declare is flagged, and its own checks are not cascaded. The built-in concepts are implicitly declared, so a mapping naming one draws no finding and only its expressions are checked. |
+| `DANGLING_REFERENT_RELATIONSHIP` | `osi-mapping-dangling-referent.yaml`, `osi-mapping-dangling-referent-prefix.yaml` | A referent mapping naming a relationship outside the identified concept's `identify_by`, or prefixing it with a concept outside the supertype chain, is flagged. The clean fixture pins the inherited form (a subtype identified through its supertype's relationship). |
+| `DANGLING_LINK_RELATIONSHIP` | `osi-mapping-dangling-link.yaml` | A link mapping naming a relationship not grouped under the mapped concept is flagged. |
+| `LINK_LEVEL_MISMATCH` | `osi-mapping-link-level.yaml` | A link mapping naming a relationship whose arity differs from the mapping's tree level is flagged. |
+| `DANGLING_MAPPING_FIELD` | `osi-mapping-dangling-field.yaml` | A mapping expression referencing an undeclared dataset, or a field its dataset does not declare, is flagged per reference. |
+
 | Ecosystem | Input shapes | Enforcing test suites |
 | --- | --- | --- |
 | dbt Semantic Layer | `semantic_manifest.json` and full `manifest.json` | `crates/perishables-semantic/tests/` and `crates/perishables/tests/cli.rs` |
