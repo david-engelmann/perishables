@@ -27,7 +27,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::osi::OsiModel;
-use super::{Json, Note, opt_text_of, text_of};
+use super::{Json, Note, opt_text_of, shape_list, text_of};
 
 /// The built-in concept names every ontology implicitly includes.
 const BUILT_INS: [&str; 8] = [
@@ -187,19 +187,6 @@ pub struct MappingFinding {
     pub item: String,
     /// Human-readable statement of the defect.
     pub detail: String,
-}
-
-/// Read a key that must hold a list when it is present. A present
-/// key with the wrong shape is a parse error, never a silent
-/// empty list.
-fn shape_list<'a>(value: &'a Json, key: &str, where_: &str) -> Result<Option<&'a [Json]>, String> {
-    match value.get(key) {
-        None => Ok(None),
-        Some(v) => match v.as_list() {
-            Some(list) => Ok(Some(list)),
-            None => Err(format!("{where_}: {key} must be a list")),
-        },
-    }
 }
 
 /// Parse an OSI ontology document in JSON form.

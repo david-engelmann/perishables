@@ -349,6 +349,23 @@ pub(crate) fn opt_text_of(value: &Json, key: &str) -> Option<String> {
     value.get(key).and_then(Json::as_str).map(str::to_owned)
 }
 
+/// Read an optional list field strictly: an absent key reads as
+/// `None`, a present key holding anything but a list is a parse
+/// error naming the place. Shared by the OSI readers.
+pub(crate) fn shape_list<'a>(
+    value: &'a Json,
+    key: &str,
+    where_: &str,
+) -> Result<Option<&'a [Json]>, String> {
+    match value.get(key) {
+        None => Ok(None),
+        Some(v) => match v.as_list() {
+            Some(list) => Ok(Some(list)),
+            None => Err(format!("{where_}: {key} must be a list")),
+        },
+    }
+}
+
 /// Push one alias claim per synonym in a synonyms value.
 pub(crate) fn push_synonym_aliases(synonyms: &Json, owner: &str, aliases: &mut Vec<Alias>) {
     for term in synonyms.as_str_list() {

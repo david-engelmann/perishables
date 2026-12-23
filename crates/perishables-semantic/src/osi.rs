@@ -33,7 +33,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Json, Note, opt_text_of, text_of};
+use super::{Json, Note, opt_text_of, shape_list, text_of};
 
 /// One dataset in an OSI semantic model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,20 +182,6 @@ pub fn read_osi_model(text: &str) -> Result<OsiModel, String> {
 pub fn read_osi_yaml(text: &str) -> Result<OsiModel, String> {
     let root = super::yaml::parse(text)?;
     model_from(&root)
-}
-
-/// Read a key that must hold a list when it is present. A present
-/// key with the wrong shape is a parse error, never a silent
-/// empty list: an auditor that cannot read a declaration must say
-/// so rather than pass the document.
-fn shape_list<'a>(value: &'a Json, key: &str, where_: &str) -> Result<Option<&'a [Json]>, String> {
-    match value.get(key) {
-        None => Ok(None),
-        Some(v) => match v.as_list() {
-            Some(list) => Ok(Some(list)),
-            None => Err(format!("{where_}: {key} must be a list")),
-        },
-    }
 }
 
 /// Collect synonym claims from one bearer's ai_context value. The

@@ -254,7 +254,7 @@ _perishables() {
     'audit:Audit an Open Knowledge Format bundle at a pinned as-of date'
     'audit-osi:Audit an Apache Ossie model against its own declarations (.json or .yaml)'
     'audit-osi-mapping:Audit an Apache Ossie mapping document against its ontology and model'
-    'audit-osi-ontology:Audit an Apache Ossie ontology document internal consistency'
+    'audit-osi-ontology:Audit an Apache Ossie ontology document'\''s internal consistency'
     'completions:Print a shell completion script'
     'corpus:Run the planted-defect reference corpus gate'
     'drift:Check SHA-256 source drift across an OKF bundle'
@@ -405,7 +405,7 @@ complete -c perishables -n "__fish_use_subcommand" -s V -l version -d "Print ver
 complete -c perishables -f -n "__fish_use_subcommand" -a audit -d "Audit an Open Knowledge Format bundle at a pinned as-of date"
 complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi -d "Audit an Apache Ossie model against its own declarations (.json or .yaml)"
 complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi-mapping -d "Audit an Apache Ossie mapping document against its ontology and model"
-complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi-ontology -d "Audit an Apache Ossie ontology document internal consistency"
+complete -c perishables -f -n "__fish_use_subcommand" -a audit-osi-ontology -d "Audit an Apache Ossie ontology document's internal consistency"
 complete -c perishables -f -n "__fish_use_subcommand" -a corpus -d "Run the planted-defect reference corpus gate"
 complete -c perishables -f -n "__fish_use_subcommand" -a completions -d "Print a shell completion script"
 complete -c perishables -f -n "__fish_use_subcommand" -a drift -d "Check SHA-256 source drift across an OKF bundle"

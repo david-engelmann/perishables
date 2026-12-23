@@ -18,13 +18,13 @@
 //! Expressions inside the ontology (requires and derived_by
 //! entries) are not graded: as with the core document's field
 //! expressions, the names they use are not declared in a form
-//! this audit can resolve. Their list discipline (non-empty,
-//! listed once) is graded, because that is a property of the
-//! document, not of the expressions' contents.
+//! this audit can resolve. Their listed-once discipline is
+//! graded, because that is a property of the document, not of
+//! the expressions' contents.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Json, Note, opt_text_of, text_of};
+use super::{Json, Note, opt_text_of, shape_list, text_of};
 
 /// The built-in concept names every ontology implicitly includes.
 const BUILT_INS: [&str; 8] = [
@@ -92,18 +92,6 @@ pub struct OntologyDocument {
     pub requires: Vec<String>,
     /// Declared concepts.
     pub concepts: Vec<OntologyConcept>,
-}
-
-/// Read a value that must be a list when present. Returns
-/// `Ok(None)` when the key is absent and an error when it is
-/// present with the wrong shape, so a malformed list is never
-/// read as an empty one.
-fn shape_list<'a>(value: &'a Json, key: &str, where_: &str) -> Result<Option<&'a [Json]>, String> {
-    match value.get(key) {
-        None | Some(Json::Null) => Ok(None),
-        Some(Json::List(items)) => Ok(Some(items)),
-        Some(_) => Err(format!("{where_} {key} must be a list")),
-    }
 }
 
 /// Read a list of strings. An absent key reads as an empty

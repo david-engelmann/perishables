@@ -1,8 +1,11 @@
 # Design note: the OSI ontology and mapping layer
 
-Status: scoped, build deferred on the maturity evidence below. The
-OSI audit record (docs/DESIGN-OSI.md) flagged this layer as adjacent
-and unbuilt. This note is the scoping pass over it. Sources are the
+Status: built. The mapping trio audit landed first and the
+ontology document's internal checks second, both recorded below.
+This note began as the scoping pass over the layer, deferred on
+the maturity evidence below. The OSI audit record
+(docs/DESIGN-OSI.md) had flagged this layer as adjacent and
+unbuilt. Sources are the
 project's own ontology specification (ontology/ontology.md in the
 OSI repository, version 0.3.0.dev0, read in full at upstream head
 a12b9e4) and its two worked example trios, flights and
@@ -191,7 +194,10 @@ type directly or indirectly, and identify_by resolves
 through the supertype chain, the same inheritance semantics
 the mapping slice established from the SAP trio. A QName is
 a prefix token, a colon, and a local part with no slash, so
-a full IRI never reads as one. The CLI, the four completion
+an IRI carrying a slash never reads as one. A slash-free IRI
+such as a URN matches the QName form and is graded as one, so
+its scheme draws UNDECLARED_PREFIX unless it is declared in
+the prefixes map. The CLI, the four completion
 scripts, and the Python SDK (`audit_osi_ontology` returning
 an `OntologyReport`) carry the surface, and each code is
 pinned by a planted-defect fixture.
@@ -221,3 +227,17 @@ classified. Two concepts declared under one name are not
 graded: the name map the other audits resolve against
 already assumes unique names, and a duplicate-name check
 belongs with that assumption's own review.
+
+Checkpoint review repairs for this slice. The spec fidelity
+review found the QName paragraph above overstating its rule
+(a slash-free IRI such as a URN matches the QName form and
+is graded as one), and both the spec and standards reviews
+found the module doc claiming a non-empty discipline the
+checks do not grade. Both texts now state only what the
+code does. The standards review also closed the shape_list
+duplication the mapping slice had recorded for this slice
+to revisit: the helper now lives once in the crate root and
+all three OSI readers share it, and the ontology copy's
+drift (its error wording and its null leniency) is gone
+with the copy. The zsh and fish completion descriptions now
+carry the possessive the help text carries.
