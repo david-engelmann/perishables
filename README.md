@@ -87,7 +87,7 @@ RESULT FAIL findings=1
   </picture>
 </p>
 
-Every planted-defect bundle in [`corpus/fixtures/`](https://github.com/david-engelmann/perishables/tree/main/corpus/fixtures) is well-formed Markdown and YAML. `perishables` never reads `SystemTime::now()` or filesystem `mtime` metadata: you pass `--as-of YYYY-MM-DD` (or `--changed-at` on semantic views), and the auditor computes a byte-identical verdict across `text`, `json`, OASIS `sarif` 2.1.0, and `github` workflow annotations without writing a single byte into the audited directory.
+Every planted-defect bundle in [`corpus/fixtures/`](https://github.com/david-engelmann/perishables/tree/main/corpus/fixtures) is well-formed Markdown and YAML. `perishables` never reads `SystemTime::now()` or filesystem `mtime` metadata. You pass `--as-of YYYY-MM-DD` (or `--changed-at` on semantic views), and the auditor computes a byte-identical verdict across `text`, `json`, OASIS `sarif` 2.1.0, and `github` workflow annotations without writing a single byte into the audited directory.
 
 ---
 
