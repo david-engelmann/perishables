@@ -143,6 +143,46 @@ fn non_binary_one_to_one_is_flagged() {
 }
 
 #[test]
+fn opaque_full_iris_are_not_qnames() {
+    let findings = audit_fixture("osi-ontology-opaque-iris");
+    assert!(
+        findings.is_empty(),
+        "URN, mailto, and tel IRIs drew findings: {findings:?}"
+    );
+}
+
+#[test]
+fn value_type_extending_any_crosses_the_divide() {
+    expect(
+        "osi-ontology-value-extends-any",
+        &[
+            ("EXTENDS_TYPE_MISMATCH", "concept Amount"),
+            ("VALUE_TYPE_WITHOUT_BUILTIN_ROOT", "concept Amount"),
+        ],
+    );
+}
+
+#[test]
+fn empty_expression_entries_are_flagged() {
+    expect(
+        "osi-ontology-empty-entry",
+        &[
+            ("EMPTY_ENTRY", "concept Order"),
+            ("EMPTY_ENTRY", "relationship Order.placed_by"),
+        ],
+    );
+}
+
+#[test]
+fn braceless_role_pairs_name_their_concept() {
+    let findings = audit_fixture("osi-ontology-braceless-roles");
+    assert!(
+        findings.is_empty(),
+        "the specification's brace-less role form drew findings: {findings:?}"
+    );
+}
+
+#[test]
 fn a_semantic_model_is_not_an_ontology_document() {
     let text = read_fixture("osi-mapping-model");
     assert!(read_osi_ontology_document_yaml(&text).is_err());

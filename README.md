@@ -208,7 +208,7 @@ All JSON outputs carry `"schema_version": "1"` and sort findings deterministical
 
 ---
 
-## Complete Finding Taxonomy (41 Deterministic Codes)
+## Complete Finding Taxonomy (42 Deterministic Codes)
 
 All finding codes are closed under semantic versioning and mapped 1-to-1 to fixtures in [`docs/CLAIMS.md`](https://github.com/david-engelmann/perishables/blob/main/docs/CLAIMS.md):
 
@@ -276,6 +276,7 @@ All finding codes are closed under semantic versioning and mapped 1-to-1 to fixt
 | `DANGLING_ROLE_CONCEPT` | A relationship role names neither a declared concept nor a built-in concept. |
 | `UNDECLARED_PREFIX` | An `iri` is a QName whose prefix the ontology's `prefixes` do not declare. |
 | `REPEATED_ENTRY` | A list the specification marks as listed once repeats an entry. |
+| `EMPTY_ENTRY` | An expression list (`requires`, `derived_by`, or `verbalizes`) carries an empty entry. |
 | `NON_BINARY_ONE_TO_ONE` | A relationship with multiplicity `OneToOne` is not binary. |
 
 ---

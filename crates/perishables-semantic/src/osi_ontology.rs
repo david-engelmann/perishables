@@ -18,9 +18,9 @@
 //! Expressions inside the ontology (requires and derived_by
 //! entries) are not graded: as with the core document's field
 //! expressions, the names they use are not declared in a form
-//! this audit can resolve. Their listed-once discipline is
-//! graded, because that is a property of the document, not of
-//! the expressions' contents.
+//! this audit can resolve. Their list discipline (non-empty,
+//! listed once) is graded, because that is a property of the
+//! document, not of the expressions' contents.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -219,6 +219,9 @@ pub enum OntologyCode {
     /// A list the specification marks as listed once repeats
     /// an entry.
     RepeatedEntry,
+    /// An expression list carries an empty entry, which the
+    /// specification forbids alongside repetition.
+    EmptyEntry,
     /// A OneToOne relationship is not binary.
     NonBinaryOneToOne,
 }
@@ -235,6 +238,7 @@ impl OntologyCode {
             OntologyCode::DanglingRoleConcept => "DANGLING_ROLE_CONCEPT",
             OntologyCode::UndeclaredPrefix => "UNDECLARED_PREFIX",
             OntologyCode::RepeatedEntry => "REPEATED_ENTRY",
+            OntologyCode::EmptyEntry => "EMPTY_ENTRY",
             OntologyCode::NonBinaryOneToOne => "NON_BINARY_ONE_TO_ONE",
         }
     }
@@ -259,77 +263,237 @@ fn is_built_in_value_type(name: &str) -> bool {
     BUILT_IN_VALUE_TYPES.contains(&name)
 }
 
-/// The declared supertypes of a concept, following extends
-/// edges through declared concepts only. Built-in names and
-/// dangling names are not returned: they declare nothing.
-fn supertype_chain<'a>(
-    concept: &'a OntologyConcept,
-    concepts: &BTreeMap<&'a str, &'a OntologyConcept>,
-) -> Vec<&'a OntologyConcept> {
-    let mut chain = Vec::new();
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    let mut queue: Vec<&str> = concept.extends.iter().map(String::as_str).collect();
-    while let Some(name) = queue.pop() {
-        if !seen.insert(name) {
-            continue;
-        }
-        if let Some(declared) = concepts.get(name) {
-            chain.push(*declared);
-            queue.extend(declared.extends.iter().map(String::as_str));
-        }
-    }
-    chain
+/// Reachability facts over the declared extends graph,
+/// computed once for the whole audit. The graph's nodes are
+/// the declared concept names, which is how the audit's name
+/// map resolves duplicates, so facts are per name. Strongly
+/// connected components are condensed to a DAG first, so
+/// cycle membership, built-in root reachability, and
+/// supertype reachability are each a single pass instead of
+/// one walk per concept: a chain shaped ontology costs near
+/// linear time rather than quadratic.
+struct ExtendsFacts {
+    /// Node index per concept name.
+    index: BTreeMap<String, usize>,
+    /// Whether the node sits on an extends cycle.
+    on_cycle: Vec<bool>,
+    /// Whether some extends path from the node reaches a
+    /// built-in value type.
+    reaches_value_root: Vec<bool>,
+    /// The component each node belongs to.
+    comp_of: Vec<usize>,
+    /// Per component, the bitset of components reachable
+    /// through extends, the component itself included.
+    comp_reach: Vec<Vec<u64>>,
+    /// Per relationship name, the bitset of components whose
+    /// concepts declare a relationship of that name.
+    rel_declaring: BTreeMap<String, Vec<u64>>,
 }
 
-/// Whether a concept reaches itself through its extends
-/// chain, which makes it a member of an extends cycle.
-fn reaches_itself(concept: &OntologyConcept, concepts: &BTreeMap<&str, &OntologyConcept>) -> bool {
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    let mut queue: Vec<&str> = concept.extends.iter().map(String::as_str).collect();
-    while let Some(name) = queue.pop() {
-        if name == concept.name {
-            return true;
+impl ExtendsFacts {
+    fn new(concepts: &BTreeMap<&str, &OntologyConcept>) -> ExtendsFacts {
+        let names: Vec<&str> = concepts.keys().copied().collect();
+        let index: BTreeMap<String, usize> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| (name.to_string(), i))
+            .collect();
+        let n = names.len();
+        let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut reverse: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut extends_value_root: Vec<bool> = vec![false; n];
+        for (i, name) in names.iter().enumerate() {
+            for target in &concepts[name].extends {
+                if is_built_in_value_type(target) {
+                    extends_value_root[i] = true;
+                }
+                if let Some(&j) = index.get(target.as_str()) {
+                    edges[i].push(j);
+                    reverse[j].push(i);
+                }
+            }
         }
-        if !seen.insert(name) {
-            continue;
+        // Kosaraju's first pass: finishing order over the
+        // graph, iteratively, so deep chains cannot overflow
+        // the call stack.
+        let mut visited = vec![false; n];
+        let mut finish: Vec<usize> = Vec::with_capacity(n);
+        for start in 0..n {
+            if visited[start] {
+                continue;
+            }
+            visited[start] = true;
+            let mut stack: Vec<(usize, usize)> = vec![(start, 0)];
+            while let Some(&(node, child)) = stack.last() {
+                if child < edges[node].len() {
+                    let next = edges[node][child];
+                    stack.last_mut().expect("the stack top exists").1 += 1;
+                    if !visited[next] {
+                        visited[next] = true;
+                        stack.push((next, 0));
+                    }
+                } else {
+                    finish.push(node);
+                    stack.pop();
+                }
+            }
         }
-        if let Some(declared) = concepts.get(name) {
-            queue.extend(declared.extends.iter().map(String::as_str));
+        // Kosaraju's second pass: components over the
+        // reversed graph, in reverse finishing order.
+        let mut comp_of = vec![usize::MAX; n];
+        let mut comp_count = 0usize;
+        for &start in finish.iter().rev() {
+            if comp_of[start] != usize::MAX {
+                continue;
+            }
+            comp_of[start] = comp_count;
+            let mut stack = vec![start];
+            while let Some(node) = stack.pop() {
+                for &prev in &reverse[node] {
+                    if comp_of[prev] == usize::MAX {
+                        comp_of[prev] = comp_count;
+                        stack.push(prev);
+                    }
+                }
+            }
+            comp_count += 1;
+        }
+        let mut comp_size = vec![0usize; comp_count];
+        for &c in &comp_of {
+            comp_size[c] += 1;
+        }
+        let mut on_cycle = vec![false; n];
+        for (i, node_edges) in edges.iter().enumerate() {
+            on_cycle[i] = comp_size[comp_of[i]] > 1 || node_edges.contains(&i);
+        }
+        // The component DAG and a postorder over it, so every
+        // successor component is final before its predecessors
+        // read it.
+        let mut comp_edge_sets: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); comp_count];
+        for i in 0..n {
+            for &j in &edges[i] {
+                if comp_of[j] != comp_of[i] {
+                    comp_edge_sets[comp_of[i]].insert(comp_of[j]);
+                }
+            }
+        }
+        let comp_edges: Vec<Vec<usize>> = comp_edge_sets
+            .iter()
+            .map(|set| set.iter().copied().collect())
+            .collect();
+        let mut comp_seen = vec![false; comp_count];
+        let mut comp_postorder: Vec<usize> = Vec::with_capacity(comp_count);
+        for start in 0..comp_count {
+            if comp_seen[start] {
+                continue;
+            }
+            comp_seen[start] = true;
+            let mut stack: Vec<(usize, usize)> = vec![(start, 0)];
+            while let Some(&(node, child)) = stack.last() {
+                if child < comp_edges[node].len() {
+                    let next = comp_edges[node][child];
+                    stack.last_mut().expect("the stack top exists").1 += 1;
+                    if !comp_seen[next] {
+                        comp_seen[next] = true;
+                        stack.push((next, 0));
+                    }
+                } else {
+                    comp_postorder.push(node);
+                    stack.pop();
+                }
+            }
+        }
+        // Reachability bitsets and root reachability over the
+        // component DAG, in postorder.
+        let words = comp_count.div_ceil(64);
+        let mut comp_reach: Vec<Vec<u64>> = vec![vec![0u64; words]; comp_count];
+        let mut comp_root = vec![false; comp_count];
+        for i in 0..n {
+            if extends_value_root[i] {
+                comp_root[comp_of[i]] = true;
+            }
+        }
+        for &c in &comp_postorder {
+            comp_reach[c][c / 64] |= 1u64 << (c % 64);
+            for &s in &comp_edges[c] {
+                for w in 0..words {
+                    let bits = comp_reach[s][w];
+                    comp_reach[c][w] |= bits;
+                }
+                if comp_root[s] {
+                    comp_root[c] = true;
+                }
+            }
+        }
+        let reaches_value_root: Vec<bool> = (0..n).map(|i| comp_root[comp_of[i]]).collect();
+        let mut rel_declaring: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for (i, name) in names.iter().enumerate() {
+            for rel in &concepts[name].relationships {
+                let bits = rel_declaring
+                    .entry(rel.name.clone())
+                    .or_insert_with(|| vec![0u64; words]);
+                bits[comp_of[i] / 64] |= 1u64 << (comp_of[i] % 64);
+            }
+        }
+        ExtendsFacts {
+            index,
+            on_cycle,
+            reaches_value_root,
+            comp_of,
+            comp_reach,
+            rel_declaring,
         }
     }
-    false
-}
 
-/// Whether a value type reaches a built-in value type
-/// through its extends chain.
-fn reaches_builtin_value_root(
-    concept: &OntologyConcept,
-    concepts: &BTreeMap<&str, &OntologyConcept>,
-) -> bool {
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    let mut queue: Vec<&str> = concept.extends.iter().map(String::as_str).collect();
-    while let Some(name) = queue.pop() {
-        if is_built_in_value_type(name) {
-            return true;
-        }
-        if !seen.insert(name) {
-            continue;
-        }
-        if let Some(declared) = concepts.get(name) {
-            queue.extend(declared.extends.iter().map(String::as_str));
-        }
+    /// Whether the named concept sits on an extends cycle.
+    fn on_cycle(&self, name: &str) -> bool {
+        self.index
+            .get(name)
+            .map(|&i| self.on_cycle[i])
+            .unwrap_or(false)
     }
-    false
+
+    /// Whether some extends path from the named concept
+    /// reaches a built-in value type.
+    fn reaches_value_root(&self, name: &str) -> bool {
+        self.index
+            .get(name)
+            .map(|&i| self.reaches_value_root[i])
+            .unwrap_or(false)
+    }
+
+    /// Whether the named concept or one of its supertypes
+    /// declares a relationship of the given name.
+    fn chain_declares(&self, concept_name: &str, rel_name: &str) -> bool {
+        let Some(&i) = self.index.get(concept_name) else {
+            return false;
+        };
+        let Some(declaring) = self.rel_declaring.get(rel_name) else {
+            return false;
+        };
+        self.comp_reach[self.comp_of[i]]
+            .iter()
+            .zip(declaring.iter())
+            .any(|(reach, declared)| reach & declared != 0)
+    }
 }
 
 /// The prefix of an IRI written as a QName, when it is one.
-/// A QName is a prefix token, a colon, and a local part with
-/// no slash: a full IRI's remainder always carries the
-/// slashes of its scheme-specific part, so it never reads as
-/// a QName.
+/// A QName is a prefix token, a colon, and a local part made
+/// of name characters (letters, digits, underscore, hyphen,
+/// dot). A full IRI whose part after the scheme carries any
+/// other character (a further colon, a slash, an at sign, a
+/// plus) is an opaque or hierarchical IRI, not a QName, so
+/// URNs, mailto addresses, and telephone URIs never read as
+/// QNames. A bare `scheme:name` token is indistinguishable
+/// from a QName by form and reads as one.
 fn qname_prefix(iri: &str) -> Option<&str> {
     let (prefix, local) = iri.split_once(':')?;
-    if local.contains('/') || local.is_empty() {
+    if local.is_empty()
+        || !local
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
         return None;
     }
     let mut chars = prefix.chars();
@@ -361,6 +525,28 @@ fn check_repeats(
                 ),
             });
         }
+    }
+}
+
+/// One finding per expression list that carries an empty
+/// entry. The specification requires entries to be non-empty
+/// as well as listed once. Name bearing lists are not
+/// covered here: an empty extends or identify_by entry
+/// already draws its dangling finding.
+fn check_empty_entries(
+    entries: &[String],
+    item: &str,
+    list_name: &str,
+    findings: &mut Vec<OntologyFinding>,
+) {
+    if entries.iter().any(|entry| entry.is_empty()) {
+        findings.push(OntologyFinding {
+            code: OntologyCode::EmptyEntry,
+            item: item.to_string(),
+            detail: format!(
+                "{list_name} lists an empty entry, and the specification requires every entry to be non-empty"
+            ),
+        });
     }
 }
 
@@ -400,7 +586,14 @@ pub fn audit_osi_ontology(document: &OntologyDocument) -> Vec<OntologyFinding> {
         .collect();
     let ontology_item = format!("ontology {}", document.name);
 
+    let facts = ExtendsFacts::new(&concepts);
     check_repeats(
+        &document.requires,
+        &ontology_item,
+        "requires",
+        &mut findings,
+    );
+    check_empty_entries(
         &document.requires,
         &ontology_item,
         "requires",
@@ -413,6 +606,8 @@ pub fn audit_osi_ontology(document: &OntologyDocument) -> Vec<OntologyFinding> {
         check_repeats(&concept.identify_by, &item, "identify_by", &mut findings);
         check_repeats(&concept.derived_by, &item, "derived_by", &mut findings);
         check_repeats(&concept.requires, &item, "requires", &mut findings);
+        check_empty_entries(&concept.derived_by, &item, "derived_by", &mut findings);
+        check_empty_entries(&concept.requires, &item, "requires", &mut findings);
         if let Some(iri) = &concept.iri {
             check_iri(iri, &item, &prefixes, &mut findings);
         }
@@ -422,7 +617,10 @@ pub fn audit_osi_ontology(document: &OntologyDocument) -> Vec<OntologyFinding> {
                 Some(if is_built_in_value_type(target_name) {
                     "ValueType"
                 } else {
-                    "Any"
+                    // The specification calls Any the most
+                    // general entity type, so it stands on
+                    // the entity side of the divide.
+                    "EntityType"
                 })
             } else {
                 concepts.get(target_name.as_str()).map(|c| c.kind.as_str())
@@ -452,7 +650,7 @@ pub fn audit_osi_ontology(document: &OntologyDocument) -> Vec<OntologyFinding> {
             }
         }
 
-        if reaches_itself(concept, &concepts) {
+        if facts.on_cycle(&concept.name) {
             findings.push(OntologyFinding {
                 code: OntologyCode::ExtendsCycle,
                 item: item.clone(),
@@ -463,7 +661,7 @@ pub fn audit_osi_ontology(document: &OntologyDocument) -> Vec<OntologyFinding> {
             });
         }
 
-        if concept.kind == "ValueType" && !reaches_builtin_value_root(concept, &concepts) {
+        if concept.kind == "ValueType" && !facts.reaches_value_root(&concept.name) {
             findings.push(OntologyFinding {
                 code: OntologyCode::ValueTypeWithoutBuiltinRoot,
                 item: item.clone(),
@@ -474,17 +672,8 @@ pub fn audit_osi_ontology(document: &OntologyDocument) -> Vec<OntologyFinding> {
             });
         }
 
-        let mut chain_relationships: BTreeSet<&str> = BTreeSet::new();
-        for rel in &concept.relationships {
-            chain_relationships.insert(rel.name.as_str());
-        }
-        for ancestor in supertype_chain(concept, &concepts) {
-            for rel in &ancestor.relationships {
-                chain_relationships.insert(rel.name.as_str());
-            }
-        }
         for name in &concept.identify_by {
-            if !chain_relationships.contains(name.as_str()) {
+            if !facts.chain_declares(&concept.name, name) {
                 findings.push(OntologyFinding {
                     code: OntologyCode::DanglingIdentifyBy,
                     item: item.clone(),
@@ -501,6 +690,9 @@ pub fn audit_osi_ontology(document: &OntologyDocument) -> Vec<OntologyFinding> {
             check_repeats(&rel.derived_by, &rel_item, "derived_by", &mut findings);
             check_repeats(&rel.requires, &rel_item, "requires", &mut findings);
             check_repeats(&rel.verbalizes, &rel_item, "verbalizes", &mut findings);
+            check_empty_entries(&rel.derived_by, &rel_item, "derived_by", &mut findings);
+            check_empty_entries(&rel.requires, &rel_item, "requires", &mut findings);
+            check_empty_entries(&rel.verbalizes, &rel_item, "verbalizes", &mut findings);
             if let Some(iri) = &rel.iri {
                 check_iri(iri, &rel_item, &prefixes, &mut findings);
             }

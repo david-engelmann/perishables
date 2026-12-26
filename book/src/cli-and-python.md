@@ -98,7 +98,7 @@
 | `LINK_LEVEL_MISMATCH` | Link mapping names a relationship whose arity differs from the mapping's tree level |
 | `DANGLING_MAPPING_FIELD` | Mapping expression references an undeclared dataset or a field its dataset does not declare |
 
-### OSI ontology audit (`9` codes)
+### OSI ontology audit (`10` codes)
 
 | Code | Trigger |
 | --- | --- |
@@ -110,6 +110,7 @@
 | `DANGLING_ROLE_CONCEPT` | A relationship role names neither a declared concept nor a built-in |
 | `UNDECLARED_PREFIX` | An `iri` is a QName whose prefix the `prefixes` map does not declare |
 | `REPEATED_ENTRY` | A list the specification marks as listed once repeats an entry |
+| `EMPTY_ENTRY` | An expression list (`requires`, `derived_by`, or `verbalizes`) carries an empty entry |
 | `NON_BINARY_ONE_TO_ONE` | A `OneToOne` relationship is not binary |
 
 ## Python SDK reference (`perishables`)

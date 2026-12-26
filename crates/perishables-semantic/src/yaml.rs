@@ -321,7 +321,21 @@ fn block_scalar(lines: &[Line], pos: &mut usize, indent: usize, folded: bool) ->
     }
 }
 
+/// The deepest flow nesting the scalar reader follows.
+/// Beyond it the value is refused as a parse error rather
+/// than followed into a stack overflow.
+const MAX_FLOW_DEPTH: usize = 256;
+
 fn parse_scalar(text: &str) -> Result<Json, String> {
+    parse_flow(text, 0)
+}
+
+fn parse_flow(text: &str, depth: usize) -> Result<Json, String> {
+    if depth > MAX_FLOW_DEPTH {
+        return Err(format!(
+            "flow collections nest deeper than {MAX_FLOW_DEPTH} levels"
+        ));
+    }
     let text = text.trim();
     if text.starts_with('[') && text.ends_with(']') {
         let inner = &text[1..text.len() - 1];
@@ -331,8 +345,23 @@ fn parse_scalar(text: &str) -> Result<Json, String> {
         let mut items = Vec::new();
         for part in split_flow_items(inner) {
             let part = part.trim();
+            if part.is_empty() {
+                // A trailing or doubled comma leaves an
+                // empty slot, which YAML reads as no item.
+                continue;
+            }
             if part.starts_with('{') || part.starts_with('[') {
-                items.push(parse_scalar(part)?);
+                items.push(parse_flow(part, depth + 1)?);
+            } else if let Some((k, v)) = bare_pair(part) {
+                // A bare `key: value` item is a one pair
+                // flow mapping, the form the ontology
+                // specification's own role lists take.
+                let value = if v.starts_with('{') || v.starts_with('[') {
+                    parse_flow(v, depth + 1)?
+                } else {
+                    Json::Str(unquote(v))
+                };
+                items.push(Json::Map(vec![(unquote(k), value)]));
             } else {
                 items.push(Json::Str(unquote(part)));
             }
@@ -350,7 +379,7 @@ fn parse_scalar(text: &str) -> Result<Json, String> {
                     return Err(format!("bad flow mapping entry {part}"));
                 };
                 let value = if v.trim().starts_with('{') || v.trim().starts_with('[') {
-                    parse_scalar(v.trim())?
+                    parse_flow(v.trim(), depth + 1)?
                 } else {
                     Json::Str(unquote(v.trim()))
                 };
@@ -363,6 +392,22 @@ fn parse_scalar(text: &str) -> Result<Json, String> {
         return Ok(Json::Number(text.to_string()));
     }
     Ok(Json::Str(unquote(text)))
+}
+
+/// Split a bare flow item of the form `key: value` into its
+/// pair, when it is one. The key must be a plain token: a
+/// quoted scalar, a URL, and a time all carry colons that do
+/// not open a pair.
+fn bare_pair(part: &str) -> Option<(&str, &str)> {
+    if part.starts_with('"') || part.starts_with('\'') {
+        return None;
+    }
+    let (k, v) = split_entry(part)?;
+    let k = k.trim();
+    if k.is_empty() || k.contains(['{', '}', '[', ']', ',']) {
+        return None;
+    }
+    Some((k, v.trim()))
 }
 
 fn is_list_item(text: &str) -> bool {
@@ -535,6 +580,42 @@ mod tests {
         let vals = value.get("vals").and_then(Json::as_list).expect("vals");
         assert_eq!(vals.len(), 3);
         assert_eq!(vals[0].as_str(), Some("a, b"));
+    }
+
+    #[test]
+    fn flow_lists_parse_bare_pair_items() {
+        // The ontology specification's own role lists write a
+        // one pair mapping without braces.
+        let text = "roles: [ concept: LineNr ]\n";
+        let value = parse(text).expect("parses");
+        let roles = value
+            .get("roles")
+            .and_then(Json::as_list)
+            .expect("roles list");
+        assert_eq!(roles.len(), 1);
+        assert_eq!(
+            roles[0].get("concept").and_then(Json::as_str),
+            Some("LineNr")
+        );
+        // A trailing comma leaves no empty item behind.
+        let text = "extends: [Any,]\n";
+        let value = parse(text).expect("parses");
+        let extends = value
+            .get("extends")
+            .and_then(Json::as_list)
+            .expect("extends list");
+        assert_eq!(extends.len(), 1);
+        assert_eq!(extends[0].as_str(), Some("Any"));
+    }
+
+    #[test]
+    fn deeply_nested_flow_collections_are_a_parse_error() {
+        let text = format!("{}{}", "[".repeat(300), "]".repeat(300));
+        let result = parse_scalar(&text);
+        assert!(
+            result.is_err(),
+            "a 300 deep flow value must be refused, not followed: {result:?}"
+        );
     }
 
     #[test]

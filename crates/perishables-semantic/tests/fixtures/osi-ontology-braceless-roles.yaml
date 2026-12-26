@@ -1,0 +1,12 @@
+name: Braceless roles ontology
+concepts:
+  - name: LineItem
+    type: EntityType
+    relationships:
+      - name: line_nr
+        multiplicity: OneToOne
+        roles: [ concept: LineNr ]
+        verbalizes: ["{LineItem} has line number {LineNr}"]
+  - name: LineNr
+    type: ValueType
+    extends: [Integer]

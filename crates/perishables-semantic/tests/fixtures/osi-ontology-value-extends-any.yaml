@@ -1,0 +1,5 @@
+name: Value extends Any ontology
+concepts:
+  - name: Amount
+    type: ValueType
+    extends: [Any]

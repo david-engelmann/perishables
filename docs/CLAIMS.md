@@ -77,12 +77,13 @@ The OSI ontology audit checks one ontology document's internal consistency. Its 
 | --- | --- | --- |
 | `DANGLING_EXTENDS` | `osi-ontology-dangling-extends.yaml` | An extends entry naming neither a declared concept nor a built-in is flagged. |
 | `EXTENDS_CYCLE` | `osi-ontology-extends-cycle.yaml` | Both members of a two-concept extends cycle are flagged. |
-| `EXTENDS_TYPE_MISMATCH` | `osi-ontology-type-mismatch.yaml`, `osi-ontology-type-mismatch-value.yaml` | An entity type extending a value type, and a value type extending an entity type, are flagged. |
-| `VALUE_TYPE_WITHOUT_BUILTIN_ROOT` | `osi-ontology-value-no-root.yaml`, `osi-ontology-type-mismatch-value.yaml` | A value type with no extends path to a built-in value type is flagged, directly and through a chain. |
+| `EXTENDS_TYPE_MISMATCH` | `osi-ontology-type-mismatch.yaml`, `osi-ontology-type-mismatch-value.yaml`, `osi-ontology-value-extends-any.yaml` | An entity type extending a value type, and a value type extending an entity type, are flagged. A value type extending Any is flagged too, since the specification calls Any the most general entity type. |
+| `VALUE_TYPE_WITHOUT_BUILTIN_ROOT` | `osi-ontology-value-no-root.yaml`, `osi-ontology-type-mismatch-value.yaml`, `osi-ontology-value-extends-any.yaml` | A value type with no extends path to a built-in value type is flagged, directly and through a chain. |
 | `DANGLING_IDENTIFY_BY` | `osi-ontology-dangling-identify.yaml` | An identify_by entry naming a relationship neither the concept nor its supertypes declare is flagged. The clean fixture pins the inherited form, identified through a supertype's relationship. |
-| `DANGLING_ROLE_CONCEPT` | `osi-ontology-dangling-role.yaml` | A relationship role naming neither a declared concept nor a built-in is flagged. |
-| `UNDECLARED_PREFIX` | `osi-ontology-undeclared-prefix.yaml` | An iri written as a QName whose prefix is not declared is flagged. A full IRI on the neighbouring concept draws no finding, pinning the QName distinction. |
+| `DANGLING_ROLE_CONCEPT` | `osi-ontology-dangling-role.yaml`, `osi-ontology-braceless-roles.yaml` | A relationship role naming neither a declared concept nor a built-in is flagged. The specification's brace-less role form names its concept and draws no finding. |
+| `UNDECLARED_PREFIX` | `osi-ontology-undeclared-prefix.yaml`, `osi-ontology-opaque-iris.yaml` | An iri written as a QName whose prefix is not declared is flagged. A full IRI on the neighbouring concept draws no finding, and URN, mailto, and tel IRIs draw none either, pinning the QName distinction from both sides. |
 | `REPEATED_ENTRY` | `osi-ontology-repeated-entry.yaml` | A repeated entry in a listed-once list is flagged once per repeated value, at concept and relationship level. |
+| `EMPTY_ENTRY` | `osi-ontology-empty-entry.yaml` | An empty entry in an expression list is flagged once per list, at concept and relationship level. Name bearing lists are not covered, since an empty extends or identify_by entry already draws its dangling finding. |
 | `NON_BINARY_ONE_TO_ONE` | `osi-ontology-one-to-one.yaml` | A OneToOne relationship with two additional roles, and one with none, are both flagged. |
 
 | Ecosystem | Input shapes | Enforcing test suites |

@@ -1,0 +1,12 @@
+name: Empty entry ontology
+concepts:
+  - name: Order
+    type: EntityType
+    requires: [""]
+    relationships:
+      - name: placed_by
+        roles:
+          - concept: Customer
+        verbalizes: [""]
+  - name: Customer
+    type: EntityType
