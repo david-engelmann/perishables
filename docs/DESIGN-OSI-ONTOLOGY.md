@@ -1,8 +1,11 @@
 # Design note: the OSI ontology and mapping layer
 
-Status: scoped, build deferred on the maturity evidence below. The
-OSI audit record (docs/DESIGN-OSI.md) flagged this layer as adjacent
-and unbuilt. This note is the scoping pass over it. Sources are the
+Status: built. The mapping trio audit landed first and the
+ontology document's internal checks second, both recorded below.
+This note began as the scoping pass over the layer, deferred on
+the maturity evidence below. The OSI audit record
+(docs/DESIGN-OSI.md) had flagged this layer as adjacent and
+unbuilt. Sources are the
 project's own ontology specification (ontology/ontology.md in the
 OSI repository, version 0.3.0.dev0, read in full at upstream head
 a12b9e4) and its two worked example trios, flights and
@@ -122,7 +125,8 @@ DANGLING_REFERENT_RELATIONSHIP, DANGLING_LINK_RELATIONSHIP,
 LINK_LEVEL_MISMATCH, and DANGLING_MAPPING_FIELD, exactly the
 cross-document families this note scoped. The Python SDK carries
 the surface as `audit_osi_mapping`. The ontology document's
-internal checks remain the second slice, still unbuilt.
+internal checks were then the second slice, built the same
+day and recorded below.
 
 Two defects outside the new module surfaced while proving the
 build against the real trios, and both are fixed in the same
@@ -171,3 +175,99 @@ And a concept mapping naming a built-in concept is no longer
 convicted, since every ontology implicitly declares the
 built-ins. Its expressions are still field-checked, as with a
 built-in object mapping.
+
+## Build, second slice (2026-12-20)
+
+The ontology document's internal checks are built as a third
+surface, `audit-osi-ontology`, in a new module
+`osi_ontology.rs` beside the mapping module. It reads the
+ontology document in full (prefixes, IRIs, and the expression
+lists the mapping model does not carry) and grades ten
+checks from a closed code set: DANGLING_EXTENDS,
+EXTENDS_CYCLE, EXTENDS_TYPE_MISMATCH,
+VALUE_TYPE_WITHOUT_BUILTIN_ROOT, DANGLING_IDENTIFY_BY,
+DANGLING_ROLE_CONCEPT, UNDECLARED_PREFIX, REPEATED_ENTRY,
+EMPTY_ENTRY, and NON_BINARY_ONE_TO_ONE. The type discipline
+follows the specification's own sentences. Entity types
+extend only entity types, every value type must reach a
+built-in value type directly or indirectly, and identify_by
+resolves through the supertype chain, the same inheritance
+semantics the mapping slice established from the SAP trio.
+Any counts as an entity type for the divide, as the
+specification calls it the most general entity type. A
+QName is a prefix token, a colon, and a local part made of
+name characters, so a full IRI whose part after the scheme
+carries any other character (a further colon, a slash, an
+at sign, a plus) never reads as one: URNs, mailto
+addresses, and telephone URIs are IRIs, not QNames. A bare
+scheme and name token is indistinguishable from a QName by
+form and reads as one. The CLI, the four completion
+scripts, and the Python SDK (`audit_osi_ontology` returning
+an `OntologyReport`) carry the surface, and each code is
+pinned by a planted-defect fixture.
+
+The interop run over the three upstream example ontologies
+found the slice's one real defect, and it was in the shared
+YAML reader again. The flights ontology writes two role
+lists in flow style, `roles: [ { concept: DateTime } ]`, and
+the reader's flow list branch read every item as a string,
+so the role's concept arrived empty and drew a false
+DANGLING_ROLE_CONCEPT. Flow collections inside a flow list
+now parse as collections, with commas inside nested
+collections and quoted scalars no longer splitting items,
+and scalar items keep their previous string reading. With
+that repair, all three upstream ontologies audit clean:
+flights (44 concepts, 58 relationships), people (7 concepts,
+10 relationships), and sap_business_partner (11 concepts, 10
+relationships).
+
+Boundaries of this slice, stated plainly. The contents of
+requires and derived_by expressions are not graded, only
+their list discipline (non-empty, listed once), because the
+names expressions use are not declared in a resolvable form. A concept whose
+declared type is neither EntityType nor ValueType takes no
+part in the type discipline checks, since it cannot be
+classified. Two concepts declared under one name are not
+graded: the name map the other audits resolve against
+already assumes unique names, and a duplicate-name check
+belongs with that assumption's own review.
+
+Checkpoint review repairs for this slice. The spec fidelity
+review found the QName paragraph above overstating its rule,
+and both the spec and standards reviews found the module
+doc claiming a non-empty discipline the checks did not then
+grade. Both texts now state only what the code does, and
+the non-empty half is graded under EMPTY_ENTRY below. The
+standards review also closed the shape_list duplication the
+mapping slice had recorded for this slice to revisit: the
+helper now lives once in the crate root and all three OSI
+readers share it, and the ontology copy's drift (its error
+wording and its null leniency) is gone with the copy. The
+zsh and fish completion descriptions now carry the
+possessive the help text carries.
+
+The red team then found three defects the other reviews did
+not, all repaired. The QName heuristic convicted legitimate
+full IRIs whose scheme-specific part carries no slash (a
+URN, a mailto address, a telephone URI): the local part is
+now restricted to name characters, which excludes all three
+while keeping the QName conviction intact. The audit walked
+the extends graph once per concept per question, which is
+quadratic on chain shaped ontologies: reachability is now
+computed once over the condensed component graph, and a
+5,000 concept chain audits in well under a second. The
+flow repair in the YAML reader recursed once per nesting
+level with no bound, so a crafted value of nested brackets
+aborted the process: flow nesting past 256 levels is now a
+parse error. The same review's lesser findings are repaired
+too: the specification's own brace-less role form
+(`roles: [ concept: LineNr ]`) now parses as the one pair
+mapping YAML says it is, a value type extending Any draws
+EXTENDS_TYPE_MISMATCH beside its missing root, an empty
+slot in a flow list (a trailing or doubled comma) no
+longer manufactures an empty entry, and empty entries in
+the expression lists are graded as EMPTY_ENTRY, which
+completes the non-empty half of the list discipline the
+specification states. Name bearing lists are not covered
+by EMPTY_ENTRY, because an empty extends or identify_by
+entry already draws its dangling finding.

@@ -1,0 +1,8 @@
+name: Cycle ontology
+concepts:
+  - name: Alpha
+    type: EntityType
+    extends: [Beta]
+  - name: Beta
+    type: EntityType
+    extends: [Alpha]

@@ -1,0 +1,8 @@
+name: Prefix ontology
+concepts:
+  - name: Person
+    type: EntityType
+    iri: foaf:Person
+  - name: Department
+    type: EntityType
+    iri: https://example.org/Department

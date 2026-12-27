@@ -76,6 +76,7 @@ fn help_and_version_exit_zero_across_all_subcommands() {
         &["grade-ossie", "--help"],
         &["audit-osi", "--help"],
         &["audit-osi-mapping", "--help"],
+        &["audit-osi-ontology", "--help"],
         &["grade-snowflake", "--help"],
         &["grade-databricks", "--help"],
         &["grade-cube", "--help"],
@@ -313,6 +314,39 @@ fn audit_osi_mapping_command_enforces_its_gate() {
     assert!(String::from_utf8_lossy(&bad_json.stdout).contains("\"DANGLING_MAPPING_FIELD\""));
 
     let missing = run_cli(&["audit-osi-mapping", "no-such-mapping.yaml"]);
+    assert_eq!(missing.status.code(), Some(2));
+}
+
+#[test]
+fn audit_osi_ontology_command_enforces_its_gate() {
+    let clean = semantic_fixture("osi-ontology-clean.yaml");
+    let ok = run_cli(&["audit-osi-ontology", clean.to_str().unwrap()]);
+    assert_eq!(ok.status.code(), Some(0));
+    let ok_text = String::from_utf8_lossy(&ok.stdout);
+    assert!(
+        ok_text.contains("AUDIT-OSI-ONTOLOGY"),
+        "summary missing: {ok_text}"
+    );
+    assert!(
+        ok_text.contains("findings=0"),
+        "clean ontology must pass: {ok_text}"
+    );
+
+    let defect = semantic_fixture("osi-ontology-extends-cycle.yaml");
+    let bad = run_cli(&["audit-osi-ontology", defect.to_str().unwrap()]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad.stdout).contains("EXTENDS_CYCLE"));
+
+    let bad_json = run_cli(&[
+        "audit-osi-ontology",
+        defect.to_str().unwrap(),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(bad_json.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_json.stdout).contains("\"EXTENDS_CYCLE\""));
+
+    let missing = run_cli(&["audit-osi-ontology", "no-such-ontology.yaml"]);
     assert_eq!(missing.status.code(), Some(2));
 }
 

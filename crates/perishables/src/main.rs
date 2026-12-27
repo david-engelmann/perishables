@@ -15,6 +15,7 @@ use perishables::mcp::run_mcp_stdio;
 use perishables::render::{
     CorpusFixtureSummary, GradeBatchEntry, OutputFormat, render_audit, render_corpus, render_drift,
     render_grade, render_grade_batch, render_osi_audit, render_osi_mapping_audit,
+    render_osi_ontology_audit,
 };
 use perishables_core::{
     AuditClock, Bundle, Finding, TierReport, check_currency, check_drift, check_empty,
@@ -42,6 +43,7 @@ COMMANDS:
   grade-ossie       Grade an Apache Ossie model (.json or .yaml)
   audit-osi         Audit an Apache Ossie model against its own declarations (.json or .yaml)
   audit-osi-mapping Audit an Apache Ossie mapping document against its ontology and model
+  audit-osi-ontology Audit an Apache Ossie ontology document's internal consistency
   grade-snowflake   Grade a Snowflake semantic view (.yaml)
   grade-databricks  Grade a Databricks Genie serialized space (.json)
   grade-cube        Grade a Cube model (meta .json, .yaml, or .js)
@@ -173,6 +175,14 @@ USAGE:
   perishables audit-osi-mapping <MAPPING.JSON|MAPPING.YAML> [--format text|json|sarif|github] [--output <PATH>]
 ",
         ),
+        "audit-osi-ontology" => Some(
+            "\
+perishables audit-osi-ontology - Audit an Apache Ossie ontology document's internal consistency
+
+USAGE:
+  perishables audit-osi-ontology <ONTOLOGY.JSON|ONTOLOGY.YAML> [--format text|json|sarif|github] [--output <PATH>]
+",
+        ),
         "grade-snowflake" => Some(
             "\
 perishables grade-snowflake - Grade a Snowflake semantic view YAML
@@ -278,6 +288,7 @@ fn main() -> ExitCode {
         Some("audit") => audit(&args[1..]),
         Some("audit-osi") => audit_osi_command(&args[1..]),
         Some("audit-osi-mapping") => audit_osi_mapping_command(&args[1..]),
+        Some("audit-osi-ontology") => audit_osi_ontology_command(&args[1..]),
         Some("corpus") => corpus(&args[1..]),
         Some("completions") => completions_cmd(&args[1..]),
         Some("drift") => drift(&args[1..]),
@@ -1399,6 +1410,84 @@ fn audit_osi_mapping_command(args: &[String]) -> ExitCode {
     let notes = perishables_semantic::mapping_notes(&mapping, &ontology, &model);
     let rendered =
         render_osi_mapping_audit(format, &paths[0], &mapping, &ontology, &findings, &notes);
+    if let Err(c) = emit_report(&rendered, output.as_deref()) {
+        return c;
+    }
+    if findings.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+fn audit_osi_ontology_command(args: &[String]) -> ExitCode {
+    if has_help_flag(args) {
+        print!(
+            "{}",
+            subcommand_help("audit-osi-ontology").unwrap_or(ROOT_HELP)
+        );
+        return ExitCode::SUCCESS;
+    }
+    let mut format = OutputFormat::Text;
+    let mut output: Option<PathBuf> = None;
+    let mut paths: Vec<String> = Vec::new();
+    let mut end_of_flags = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if !end_of_flags && arg == "--" {
+            end_of_flags = true;
+            i += 1;
+            continue;
+        }
+        if !end_of_flags && arg.starts_with('-') && arg != "-" {
+            let (flag, inline) = split_flag(arg);
+            match flag {
+                "--format" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => match OutputFormat::parse(&v) {
+                        Some(f) => format = f,
+                        None => {
+                            eprintln!(
+                                "unknown --format {v} for audit-osi-ontology (expected text, json, sarif, or github)"
+                            );
+                            return ExitCode::from(2);
+                        }
+                    },
+                    Err(c) => return c,
+                },
+                "--output" | "-o" => match take_flag_value(flag, inline, args, &mut i) {
+                    Ok(v) => output = Some(PathBuf::from(v)),
+                    Err(c) => return c,
+                },
+                _ => {
+                    eprintln!("unknown flag {flag}");
+                    return ExitCode::from(2);
+                }
+            }
+        } else {
+            paths.push(arg.clone());
+        }
+        i += 1;
+    }
+    if paths.is_empty() {
+        eprintln!("AUDIT-OSI-ONTOLOGY requires an ontology file");
+        return ExitCode::from(2);
+    }
+    if paths.len() > 1 {
+        eprintln!("unexpected positional argument {}", paths[1]);
+        return ExitCode::from(2);
+    }
+    let document = match read_trio_document(
+        &PathBuf::from(&paths[0]),
+        perishables_semantic::read_osi_ontology_document_yaml,
+        perishables_semantic::read_osi_ontology_document,
+    ) {
+        Ok(d) => d,
+        Err(c) => return c,
+    };
+    let findings = perishables_semantic::audit_osi_ontology(&document);
+    let notes = perishables_semantic::ontology_notes(&document);
+    let rendered = render_osi_ontology_audit(format, &paths[0], &document, &findings, &notes);
     if let Err(c) = emit_report(&rendered, output.as_deref()) {
         return c;
     }

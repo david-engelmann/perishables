@@ -1,0 +1,19 @@
+name: Arity ontology
+concepts:
+  - name: Person
+    type: EntityType
+    relationships:
+      - name: trio
+        multiplicity: OneToOne
+        roles:
+          - concept: Department
+          - concept: DeptCode
+        verbalizes: ["{Person} forms a trio"]
+      - name: solo
+        multiplicity: OneToOne
+        verbalizes: ["{Person} stands alone"]
+  - name: Department
+    type: EntityType
+  - name: DeptCode
+    type: ValueType
+    extends: [String]

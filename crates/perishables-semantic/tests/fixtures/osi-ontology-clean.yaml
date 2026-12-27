@@ -1,0 +1,39 @@
+name: Trio ontology
+prefixes:
+  ex: https://example.org/
+concepts:
+  - name: Person
+    type: EntityType
+    iri: ex:Person
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        multiplicity: OneToOne
+        roles:
+          - concept: SocialSecurityNr
+        verbalizes: ["{Person} is identified by {SocialSecurityNr}"]
+      - name: works_in
+        multiplicity: ManyToOne
+        roles:
+          - concept: Department
+        verbalizes: ["{Person} works in {Department}"]
+  - name: Employee
+    type: EntityType
+    extends: [Person]
+    identify_by: [nr]
+  - name: SocialSecurityNr
+    type: ValueType
+    extends: [Integer]
+  - name: Department
+    type: EntityType
+    iri: https://example.org/Department
+    identify_by: [code]
+    relationships:
+      - name: code
+        multiplicity: OneToOne
+        roles:
+          - concept: DeptCode
+        verbalizes: ["{Department} has code {DeptCode}"]
+  - name: DeptCode
+    type: ValueType
+    extends: [String]

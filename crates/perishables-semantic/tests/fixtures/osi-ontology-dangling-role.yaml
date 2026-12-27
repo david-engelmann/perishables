@@ -1,0 +1,9 @@
+name: Dangling role ontology
+concepts:
+  - name: Person
+    type: EntityType
+    relationships:
+      - name: knows
+        roles:
+          - concept: Ghost
+        verbalizes: ["{Person} knows {Ghost}"]

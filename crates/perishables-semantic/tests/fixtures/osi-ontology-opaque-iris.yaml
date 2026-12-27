@@ -1,0 +1,11 @@
+name: Opaque IRI ontology
+concepts:
+  - name: Standard
+    type: EntityType
+    iri: urn:ietf:rfc:2648
+  - name: Contact
+    type: EntityType
+    iri: mailto:someone@example.com
+  - name: Phone
+    type: EntityType
+    iri: tel:+1-555-0100

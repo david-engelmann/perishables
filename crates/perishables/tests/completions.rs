@@ -26,6 +26,7 @@ const EXPECTED_SUBCOMMANDS: &[&str] = &[
     "audit",
     "audit-osi",
     "audit-osi-mapping",
+    "audit-osi-ontology",
     "completions",
     "corpus",
     "drift",
