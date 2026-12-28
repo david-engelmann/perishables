@@ -568,19 +568,39 @@ fn collect_flow(first: &str, rest: &[&str]) -> (String, usize) {
     (joined, consumed)
 }
 
+/// The deepest flow nesting the inline parser will descend.
+/// Past the bound the remaining text degrades to an opaque
+/// string, the same reading an unbalanced flow fragment gets,
+/// so a crafted bundle cannot overflow the stack through a
+/// nested flow value. The bound matches the semantic crate's
+/// parser bounds.
+const MAX_FLOW_NESTING: usize = 256;
+
 fn parse_inline(text: &str) -> Value {
+    parse_inline_at(text, 0)
+}
+
+fn parse_inline_at(text: &str, depth: usize) -> Value {
     let text = text.trim();
+    if depth >= MAX_FLOW_NESTING {
+        return Value::Str(unquote(text));
+    }
     if let Some(body) = text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
         let mut entries = Vec::new();
         for part in split_flow(body) {
             if let Some((key, value)) = part.split_once(':') {
-                entries.push((unquote(key), parse_inline(value)));
+                entries.push((unquote(key), parse_inline_at(value, depth + 1)));
             }
         }
         return Value::Map(entries);
     }
     if let Some(body) = text.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
-        return Value::List(split_flow(body).iter().map(|p| parse_inline(p)).collect());
+        return Value::List(
+            split_flow(body)
+                .iter()
+                .map(|p| parse_inline_at(p, depth + 1))
+                .collect(),
+        );
     }
     Value::Str(unquote(text))
 }
@@ -836,6 +856,27 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].get("id").and_then(Value::as_str), Some("etl"));
         assert_eq!(items[1].get("id").and_then(Value::as_str), Some("bip-141"));
+    }
+
+    #[test]
+    fn deeply_nested_flow_values_degrade_to_opaque_strings() {
+        let deep = format!("{}{}", "[".repeat(300), "]".repeat(300));
+        let text = format!("---\ntype: metric\ndescription: {deep}\nstatus: stable\n---\n");
+        let fm = parse_frontmatter(&text).expect("frontmatter");
+        // The value parses without overflowing the stack, its
+        // innermost levels degrading to an opaque string, and
+        // the keys after it survive.
+        assert!(matches!(fm.get("description"), Some(Value::List(_))));
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+        // Moderate nesting still parses structurally.
+        let text = "---\ntype: metric\ngenerated: { by: process:etl, at: \"2026-01-01\" }\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        assert_eq!(
+            fm.get("generated")
+                .and_then(|g| g.get("by"))
+                .and_then(Value::as_str),
+            Some("process:etl")
+        );
     }
 
     #[test]

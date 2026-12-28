@@ -38,7 +38,7 @@ pub fn parse_calls(text: &str) -> Result<Vec<Call>, String> {
                 scanner.expect('(')?;
                 let mut args = Vec::new();
                 loop {
-                    args.push(parse_value(&mut scanner)?);
+                    args.push(parse_value(&mut scanner, 0)?);
                     scanner.skip_space_and_comments()?;
                     match scanner.take() {
                         Some(',') => continue,
@@ -58,7 +58,16 @@ pub fn parse_calls(text: &str) -> Result<Vec<Call>, String> {
     }
 }
 
-fn parse_value(scanner: &mut Scanner) -> Result<Json, String> {
+/// The deepest literal nesting the reader will descend. Past
+/// the bound the file is a reader error, so a crafted model
+/// cannot overflow the stack. The bound matches the
+/// workspace's other parser bounds.
+const MAX_DEPTH: usize = 256;
+
+fn parse_value(scanner: &mut Scanner, depth: usize) -> Result<Json, String> {
+    if depth > MAX_DEPTH {
+        return Err(format!("values nest deeper than {MAX_DEPTH} levels"));
+    }
     scanner.skip_space_and_comments()?;
     match scanner.peek() {
         Some('{') => {
@@ -78,7 +87,7 @@ fn parse_value(scanner: &mut Scanner) -> Result<Json, String> {
                     _ => scanner.ident()?,
                 };
                 scanner.expect(':')?;
-                let value = parse_value(scanner)?;
+                let value = parse_value(scanner, depth + 1)?;
                 map.retain(|(k, _)| k != &key);
                 map.push((key, value));
                 scanner.skip_space_and_comments()?;
@@ -98,7 +107,7 @@ fn parse_value(scanner: &mut Scanner) -> Result<Json, String> {
                     scanner.take();
                     return Ok(Json::List(items));
                 }
-                items.push(parse_value(scanner)?);
+                items.push(parse_value(scanner, depth + 1)?);
                 scanner.skip_space_and_comments()?;
                 match scanner.take() {
                     Some(',') => continue,
@@ -263,5 +272,27 @@ impl<'a> Scanner<'a> {
         } else {
             Ok(out)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deeply_nested_literals_are_a_reader_error() {
+        let deep = format!(
+            "cube('x', {{ value: {}1{} }})",
+            "[".repeat(300),
+            "]".repeat(300)
+        );
+        let err = parse_calls(&deep).expect_err("deep nesting must be refused");
+        assert!(err.contains("nest deeper"), "unexpected error: {err}");
+        let moderate = format!(
+            "cube('x', {{ value: {}1{} }})",
+            "[".repeat(100),
+            "]".repeat(100)
+        );
+        assert!(parse_calls(&moderate).is_ok());
     }
 }

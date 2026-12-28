@@ -42,3 +42,4 @@ Specifications, corpus traceability, and ecosystem guides for `perishables`. The
 | [AUDIT-SURFACE-2026-12-01.md](AUDIT-SURFACE-2026-12-01.md) | Whole-surface audit repeated against the shipped 0.2.0 surface, with the same method as the 2026-11-28 audit. |
 | [INTEROP-PRODUCER-BUNDLES-2026-12-01.md](INTEROP-PRODUCER-BUNDLES-2026-12-01.md) | Interop record: the shipped 0.2.0 auditor run over the OKF producer's four sample bundles. |
 | [FLOW-COLLECTIONS-2026-12-02.md](FLOW-COLLECTIONS-2026-12-02.md) | Repair record: frontmatter flow collections written across several lines are now parsed, so the trust fields inside them are checked. |
+| [PARSER-DEPTH-2026-12-28.md](PARSER-DEPTH-2026-12-28.md) | Repair record: the three recursive value parsers (frontmatter flow, JSON, JavaScript subset) bound value nesting at 256 levels, where a crafted deeply nested value previously aborted the process outside the exit code contract. |
