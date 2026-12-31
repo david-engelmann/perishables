@@ -62,11 +62,11 @@ pub fn parse_calls(text: &str) -> Result<Vec<Call>, String> {
 /// the bound the file is a reader error, so a crafted model
 /// cannot overflow the stack. The bound matches the
 /// workspace's other parser bounds.
-const MAX_DEPTH: usize = 256;
+const MAX_JS_DEPTH: usize = 256;
 
 fn parse_value(scanner: &mut Scanner, depth: usize) -> Result<Json, String> {
-    if depth > MAX_DEPTH {
-        return Err(format!("values nest deeper than {MAX_DEPTH} levels"));
+    if depth > MAX_JS_DEPTH {
+        return Err(format!("values nest deeper than {MAX_JS_DEPTH} levels"));
     }
     scanner.skip_space_and_comments()?;
     match scanner.peek() {

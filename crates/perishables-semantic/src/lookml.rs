@@ -642,10 +642,19 @@ fn parse_file(text: &str) -> Result<Vec<Item>, String> {
 
 fn parse_spanned(text: &str) -> Result<Vec<SpannedItem>, String> {
     let mut scanner = Scanner::new(text);
-    parse_items(&mut scanner, true)
+    parse_items(&mut scanner, true, 0)
 }
 
-fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<SpannedItem>, String> {
+/// The deepest block nesting the reader will descend. Past
+/// the bound the file is a reader error, so a crafted model
+/// cannot overflow the stack. The bound matches the
+/// workspace's other parser bounds.
+const MAX_BLOCK_DEPTH: usize = 256;
+
+fn parse_items(scanner: &mut Scanner, top: bool, depth: usize) -> Result<Vec<SpannedItem>, String> {
+    if depth > MAX_BLOCK_DEPTH {
+        return Err(format!("blocks nest deeper than {MAX_BLOCK_DEPTH} levels"));
+    }
     let mut items = Vec::new();
     loop {
         match scanner.peek_non_space() {
@@ -681,14 +690,14 @@ fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<SpannedItem>, Str
         match scanner.peek_non_space() {
             Some('{') => {
                 scanner.take();
-                let children = parse_items(scanner, false)?;
+                let children = parse_items(scanner, false, depth + 1)?;
                 items.push(SpannedItem::Block(key, None, children, item_line));
             }
             Some('"') => {
                 let value = scanner.quoted()?;
                 if scanner.peek_non_space() == Some('{') {
                     scanner.take();
-                    let children = parse_items(scanner, false)?;
+                    let children = parse_items(scanner, false, depth + 1)?;
                     items.push(SpannedItem::Block(key, Some(value), children, item_line));
                 } else {
                     items.push(SpannedItem::Prop(
@@ -710,7 +719,7 @@ fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<SpannedItem>, Str
                 }
                 if scanner.peek_non_space() == Some('{') {
                     scanner.take();
-                    let children = parse_items(scanner, false)?;
+                    let children = parse_items(scanner, false, depth + 1)?;
                     items.push(SpannedItem::Block(key, Some(word), children, item_line));
                 } else {
                     items.push(SpannedItem::Prop(
@@ -764,6 +773,15 @@ fn parse_list(scanner: &mut Scanner) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deeply_nested_blocks_are_a_reader_error() {
+        let deep = format!("{}x: 1{}", "view: v { ".repeat(300), " }".repeat(300));
+        let err = parse_file(&deep).expect_err("deep block nesting must be refused");
+        assert!(err.contains("nest deeper"), "unexpected error: {err}");
+        let moderate = format!("{}x: 1{}", "view: v { ".repeat(100), " }".repeat(100));
+        assert!(parse_file(&moderate).is_ok());
+    }
 
     #[test]
     fn sql_chunks_end_at_the_double_semicolon_only() {
