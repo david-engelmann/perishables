@@ -58,7 +58,7 @@ jobs:
       - name: Lint shell scripts with ShellCheck
         run: shellcheck install.sh book/sync-docs.sh examples/ci_gate_walkthrough.sh examples/osi_audit_walkthrough.sh
       - name: Install cargo-deny
-        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-deny
       - name: Run cargo-deny supply-chain check
