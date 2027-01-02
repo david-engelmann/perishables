@@ -21,7 +21,7 @@ pub fn parse(text: &str) -> Result<Json, String> {
         return Ok(Json::Map(Vec::new()));
     }
     let mut pos = 0;
-    let value = parse_block(&lines, &mut pos, lines[0].indent)?;
+    let value = parse_block(&lines, &mut pos, lines[0].indent, 0)?;
     Ok(value)
 }
 
@@ -102,18 +102,39 @@ fn lex(text: &str) -> Vec<Line> {
     out
 }
 
-fn parse_block(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, String> {
+/// The deepest block nesting the parser will descend. Past
+/// the bound the document is a parse error, so a crafted
+/// document cannot overflow the stack. The bound matches the
+/// workspace's other parser bounds.
+const MAX_BLOCK_DEPTH: usize = 256;
+
+fn parse_block(
+    lines: &[Line],
+    pos: &mut usize,
+    indent: usize,
+    depth: usize,
+) -> Result<Json, String> {
+    if depth > MAX_BLOCK_DEPTH {
+        return Err(format!(
+            "block values nest deeper than {MAX_BLOCK_DEPTH} levels"
+        ));
+    }
     if *pos >= lines.len() {
         return Ok(Json::Null);
     }
     if lines[*pos].text.starts_with("- ") || lines[*pos].text == "-" {
-        parse_list(lines, pos, indent)
+        parse_list(lines, pos, indent, depth)
     } else {
-        parse_map(lines, pos, indent)
+        parse_map(lines, pos, indent, depth)
     }
 }
 
-fn parse_list(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, String> {
+fn parse_list(
+    lines: &[Line],
+    pos: &mut usize,
+    indent: usize,
+    depth: usize,
+) -> Result<Json, String> {
     let mut items = Vec::new();
     while *pos < lines.len() && lines[*pos].indent == indent && is_list_item(&lines[*pos].text) {
         let rest = item_rest(&lines[*pos].text).to_string();
@@ -121,7 +142,7 @@ fn parse_list(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, St
             *pos += 1;
             if *pos < lines.len() && lines[*pos].indent > indent {
                 let child_indent = lines[*pos].indent;
-                items.push(parse_block(lines, pos, child_indent)?);
+                items.push(parse_block(lines, pos, child_indent, depth + 1)?);
             } else {
                 items.push(Json::Null);
             }
@@ -143,7 +164,7 @@ fn parse_list(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, St
                 scan += 1;
             }
             let mut sub_pos = 0;
-            let value = parse_map(&synthetic, &mut sub_pos, virtual_indent)?;
+            let value = parse_map(&synthetic, &mut sub_pos, virtual_indent, depth)?;
             items.push(value);
             *pos = scan;
         } else {
@@ -259,7 +280,7 @@ fn fold_scalar(lines: &[Line], pos: &mut usize, indent: usize, first: &str) -> S
     }
 }
 
-fn parse_map(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, String> {
+fn parse_map(lines: &[Line], pos: &mut usize, indent: usize, depth: usize) -> Result<Json, String> {
     let mut entries: Vec<(String, Json)> = Vec::new();
     while *pos < lines.len() && lines[*pos].indent == indent && !is_list_item(&lines[*pos].text) {
         let text = lines[*pos].text.clone();
@@ -271,7 +292,7 @@ fn parse_map(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, Str
             *pos += 1;
             if *pos < lines.len() && lines[*pos].indent > indent {
                 let child_indent = lines[*pos].indent;
-                let value = parse_block(lines, pos, child_indent)?;
+                let value = parse_block(lines, pos, child_indent, depth + 1)?;
                 entries.push((key, value));
             } else if *pos < lines.len()
                 && lines[*pos].indent == indent
@@ -279,7 +300,7 @@ fn parse_map(lines: &[Line], pos: &mut usize, indent: usize) -> Result<Json, Str
             {
                 // An indentless sequence: YAML allows a key's block
                 // sequence to sit at the key's own indentation.
-                let value = parse_list(lines, pos, indent)?;
+                let value = parse_list(lines, pos, indent, depth + 1)?;
                 entries.push((key, value));
             } else {
                 entries.push((key, Json::Null));
@@ -496,6 +517,23 @@ fn unquote(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deeply_nested_block_values_are_a_parse_error() {
+        let mut text = String::new();
+        for level in 0..300 {
+            text.push_str(&format!("{}k{level}:\n", "  ".repeat(level)));
+        }
+        text.push_str(&format!("{}leaf: 1\n", "  ".repeat(300)));
+        let err = parse(&text).expect_err("deep block nesting must be refused");
+        assert!(err.contains("nest deeper"), "unexpected error: {err}");
+        let mut text = String::new();
+        for level in 0..100 {
+            text.push_str(&format!("{}k{level}:\n", "  ".repeat(level)));
+        }
+        text.push_str(&format!("{}leaf: 1\n", "  ".repeat(100)));
+        assert!(parse(&text).is_ok());
+    }
 
     #[test]
     fn parses_a_semantic_view_shape() {

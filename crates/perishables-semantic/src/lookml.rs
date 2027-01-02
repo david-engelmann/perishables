@@ -340,40 +340,47 @@ fn normalize_lookml_path(raw: &str) -> String {
     s
 }
 
-fn glob_match_memo(
-    pat: &[u8],
-    text: &[u8],
-    pi: usize,
-    ti: usize,
-    failed: &mut std::collections::BTreeSet<(usize, usize)>,
-) -> bool {
-    if pi == pat.len() {
-        return ti == text.len();
+/// Match a glob pattern against a path as a reachability
+/// walk over (pattern index, text index) states. Every
+/// transition advances at least one index, so the state graph
+/// is acyclic. The walk is iterative with an explicit stack
+/// and a visited set, where a recursive matcher recursed once
+/// per state along a path and a crafted pattern of `**/`
+/// repetitions overflowed the stack. The visited set does the
+/// work the recursive form's failure memo did.
+fn glob_match(pat: &[u8], text: &[u8]) -> bool {
+    let mut visited = std::collections::BTreeSet::new();
+    let mut stack = vec![(0usize, 0usize)];
+    while let Some((pi, ti)) = stack.pop() {
+        if pi == pat.len() {
+            if ti == text.len() {
+                return true;
+            }
+            continue;
+        }
+        if !visited.insert((pi, ti)) {
+            continue;
+        }
+        if pat[pi..].starts_with(b"**/") {
+            stack.push((pi + 3, ti));
+            if let Some(off) = text[ti..].iter().position(|&b| b == b'/') {
+                stack.push((pi, ti + off + 1));
+            }
+        } else if pat[pi..].starts_with(b"**") {
+            stack.push((pi + 2, ti));
+            if ti < text.len() {
+                stack.push((pi, ti + 1));
+            }
+        } else if pat[pi] == b'*' {
+            stack.push((pi + 1, ti));
+            if ti < text.len() && text[ti] != b'/' {
+                stack.push((pi, ti + 1));
+            }
+        } else if ti < text.len() && pat[pi] == text[ti] {
+            stack.push((pi + 1, ti + 1));
+        }
     }
-    if failed.contains(&(pi, ti)) {
-        return false;
-    }
-    let matched = if pat[pi..].starts_with(b"**/") {
-        glob_match_memo(pat, text, pi + 3, ti, failed)
-            || text[ti..]
-                .iter()
-                .position(|&b| b == b'/')
-                .is_some_and(|off| glob_match_memo(pat, text, pi, ti + off + 1, failed))
-    } else if pat[pi..].starts_with(b"**") {
-        glob_match_memo(pat, text, pi + 2, ti, failed)
-            || (ti < text.len() && glob_match_memo(pat, text, pi, ti + 1, failed))
-    } else if pat[pi] == b'*' {
-        glob_match_memo(pat, text, pi + 1, ti, failed)
-            || (ti < text.len()
-                && text[ti] != b'/'
-                && glob_match_memo(pat, text, pi, ti + 1, failed))
-    } else {
-        ti < text.len() && pat[pi] == text[ti] && glob_match_memo(pat, text, pi + 1, ti + 1, failed)
-    };
-    if !matched {
-        failed.insert((pi, ti));
-    }
-    matched
+    false
 }
 
 /// Match a LookML `include` glob against a project file path,
@@ -383,15 +390,13 @@ fn glob_match_memo(
 fn include_matches(pattern: &str, path: &str) -> bool {
     let pat = normalize_lookml_path(pattern);
     let p = normalize_lookml_path(path);
-    let mut failed = std::collections::BTreeSet::new();
-    if glob_match_memo(pat.as_bytes(), p.as_bytes(), 0, 0, &mut failed) {
+    if glob_match(pat.as_bytes(), p.as_bytes()) {
         return true;
     }
     if !pat.contains('/')
         && let Some((_, base)) = p.rsplit_once('/')
     {
-        let mut base_failed = std::collections::BTreeSet::new();
-        return glob_match_memo(pat.as_bytes(), base.as_bytes(), 0, 0, &mut base_failed);
+        return glob_match(pat.as_bytes(), base.as_bytes());
     }
     false
 }
@@ -642,10 +647,19 @@ fn parse_file(text: &str) -> Result<Vec<Item>, String> {
 
 fn parse_spanned(text: &str) -> Result<Vec<SpannedItem>, String> {
     let mut scanner = Scanner::new(text);
-    parse_items(&mut scanner, true)
+    parse_items(&mut scanner, true, 0)
 }
 
-fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<SpannedItem>, String> {
+/// The deepest block nesting the reader will descend. Past
+/// the bound the file is a reader error, so a crafted model
+/// cannot overflow the stack. The bound matches the
+/// workspace's other parser bounds.
+const MAX_BLOCK_DEPTH: usize = 256;
+
+fn parse_items(scanner: &mut Scanner, top: bool, depth: usize) -> Result<Vec<SpannedItem>, String> {
+    if depth > MAX_BLOCK_DEPTH {
+        return Err(format!("blocks nest deeper than {MAX_BLOCK_DEPTH} levels"));
+    }
     let mut items = Vec::new();
     loop {
         match scanner.peek_non_space() {
@@ -681,14 +695,14 @@ fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<SpannedItem>, Str
         match scanner.peek_non_space() {
             Some('{') => {
                 scanner.take();
-                let children = parse_items(scanner, false)?;
+                let children = parse_items(scanner, false, depth + 1)?;
                 items.push(SpannedItem::Block(key, None, children, item_line));
             }
             Some('"') => {
                 let value = scanner.quoted()?;
                 if scanner.peek_non_space() == Some('{') {
                     scanner.take();
-                    let children = parse_items(scanner, false)?;
+                    let children = parse_items(scanner, false, depth + 1)?;
                     items.push(SpannedItem::Block(key, Some(value), children, item_line));
                 } else {
                     items.push(SpannedItem::Prop(
@@ -710,7 +724,7 @@ fn parse_items(scanner: &mut Scanner, top: bool) -> Result<Vec<SpannedItem>, Str
                 }
                 if scanner.peek_non_space() == Some('{') {
                     scanner.take();
-                    let children = parse_items(scanner, false)?;
+                    let children = parse_items(scanner, false, depth + 1)?;
                     items.push(SpannedItem::Block(key, Some(word), children, item_line));
                 } else {
                     items.push(SpannedItem::Prop(
@@ -764,6 +778,30 @@ fn parse_list(scanner: &mut Scanner) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crafted_include_patterns_return_rather_than_abort() {
+        // The recursive matcher this replaces overflowed the
+        // stack between 20,000 and 100,000 `**/` repetitions.
+        // The iterative matcher returns at 100,000.
+        let monster = format!("{}*.view.lookml", "**/".repeat(100_000));
+        assert!(include_matches(&monster, "a/b/c.view.lookml"));
+        assert!(!include_matches(&monster, "a/b/c.model.lookml"));
+        assert!(include_matches("**/*.view.lookml", "a/b/c.view.lookml"));
+        assert!(include_matches("*.view.lookml", "a/b/c.view.lookml"));
+        assert!(!include_matches("*.view.lookml", "a/b/c.model.lookml"));
+        assert!(include_matches("**/c.view.lookml", "a/b/c.view.lookml"));
+        assert!(!include_matches("**/d.view.lookml", "a/b/c.view.lookml"));
+    }
+
+    #[test]
+    fn deeply_nested_blocks_are_a_reader_error() {
+        let deep = format!("{}x: 1{}", "view: v { ".repeat(300), " }".repeat(300));
+        let err = parse_file(&deep).expect_err("deep block nesting must be refused");
+        assert!(err.contains("nest deeper"), "unexpected error: {err}");
+        let moderate = format!("{}x: 1{}", "view: v { ".repeat(100), " }".repeat(100));
+        assert!(parse_file(&moderate).is_ok());
+    }
 
     #[test]
     fn sql_chunks_end_at_the_double_semicolon_only() {

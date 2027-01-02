@@ -568,28 +568,94 @@ fn collect_flow(first: &str, rest: &[&str]) -> (String, usize) {
     (joined, consumed)
 }
 
+/// The deepest flow nesting the inline parser will descend.
+/// Past the bound the remaining text degrades to an opaque
+/// string, the same reading an unbalanced flow fragment gets,
+/// so a crafted bundle cannot overflow the stack through a
+/// nested flow value. The bound matches the semantic crate's
+/// parser bounds.
+const MAX_FLOW_DEPTH: usize = 256;
+
 fn parse_inline(text: &str) -> Value {
+    parse_inline_at(text, 0)
+}
+
+fn parse_inline_at(text: &str, depth: usize) -> Value {
     let text = text.trim();
+    if depth >= MAX_FLOW_DEPTH {
+        return Value::Str(unquote(text));
+    }
     if let Some(body) = text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
         let mut entries = Vec::new();
         for part in split_flow(body) {
             if let Some((key, value)) = part.split_once(':') {
-                entries.push((unquote(key), parse_inline(value)));
+                entries.push((unquote(key), parse_inline_at(value, depth + 1)));
             }
         }
         return Value::Map(entries);
     }
     if let Some(body) = text.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
-        return Value::List(split_flow(body).iter().map(|p| parse_inline(p)).collect());
+        return Value::List(
+            split_flow(body)
+                .iter()
+                .map(|p| parse_inline_at(p, depth + 1))
+                .collect(),
+        );
     }
     Value::Str(unquote(text))
 }
+
+/// The deepest block nesting the block parser will descend.
+/// Past the bound the block's subtree is skipped and reads as
+/// an empty map, so a crafted bundle cannot overflow the
+/// stack. The bound matches the workspace's other parser
+/// bounds.
+const MAX_BLOCK_DEPTH: usize = 256;
 
 /// Parse a block starting at or after `start`, whose entries sit
 /// deeper than `min_indent`. The block indent is adopted from its
 /// first content line, so any consistent indent style parses.
 /// Returns the value and the index of the first line not consumed.
 fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize) {
+    parse_block_at(lines, start, min_indent, 0)
+}
+
+fn parse_block_at(lines: &[&str], start: usize, min_indent: usize, depth: usize) -> (Value, usize) {
+    if depth > MAX_BLOCK_DEPTH {
+        // Too deep to descend. Skip the subtree, consuming the
+        // lines the block itself would have claimed, and read
+        // the block as an empty map. Lines after the subtree
+        // still parse.
+        let mut first = start;
+        while first < lines.len() && lines[first].trim().is_empty() {
+            first += 1;
+        }
+        if first >= lines.len() || indent_of(lines[first]) < min_indent {
+            return (Value::Map(Vec::new()), start);
+        }
+        let adopted = indent_of(lines[first]);
+        let dash_led =
+            lines[first].trim_start() == "-" || lines[first].trim_start().starts_with("- ");
+        let mut j = start;
+        while j < lines.len() {
+            let line = lines[j];
+            if line.trim().is_empty() {
+                j += 1;
+                continue;
+            }
+            if indent_of(line) < adopted {
+                break;
+            }
+            if dash_led
+                && indent_of(line) == adopted
+                && !(line.trim_start() == "-" || line.trim_start().starts_with("- "))
+            {
+                break;
+            }
+            j += 1;
+        }
+        return (Value::Map(Vec::new()), j);
+    }
     let mut i = start;
     while i < lines.len() && lines[i].trim().is_empty() {
         i += 1;
@@ -646,7 +712,7 @@ fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize
                 advance = j + consumed.saturating_sub(gathered);
             } else if after.is_empty() || looks_like_mapping_entry(after) {
                 let refs: Vec<&str> = synthetic.iter().map(String::as_str).collect();
-                let (value, _) = parse_block(&refs, 0, content_col);
+                let (value, _) = parse_block_at(&refs, 0, content_col, depth + 1);
                 items.push(value);
             } else {
                 items.push(Value::Str(unquote(after)));
@@ -683,7 +749,7 @@ fn parse_block(lines: &[&str], start: usize, min_indent: usize) -> (Value, usize
             } else {
                 indent + 1
             };
-            let (value, next) = parse_block(lines, i + 1, floor);
+            let (value, next) = parse_block_at(lines, i + 1, floor, depth + 1);
             entries.push((key, value));
             i = next;
         } else if rest.starts_with('{') || rest.starts_with('[') {
@@ -836,6 +902,84 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].get("id").and_then(Value::as_str), Some("etl"));
         assert_eq!(items[1].get("id").and_then(Value::as_str), Some("bip-141"));
+    }
+
+    #[test]
+    fn deeply_nested_flow_values_degrade_to_opaque_strings() {
+        let deep = format!("{}{}", "[".repeat(300), "]".repeat(300));
+        let text = format!("---\ntype: metric\ndescription: {deep}\nstatus: stable\n---\n");
+        let fm = parse_frontmatter(&text).expect("frontmatter");
+        // The value parses without overflowing the stack, its
+        // innermost levels degrading to an opaque string, and
+        // the keys after it survive. The walk pins the
+        // degradation itself: past the bound the nested lists
+        // end in a string, where an unbounded parser ends in
+        // an empty list 300 levels down.
+        let mut value = fm.get("description").expect("description");
+        let mut levels = 0;
+        while let Value::List(items) = value {
+            assert_eq!(items.len(), 1);
+            value = &items[0];
+            levels += 1;
+            assert!(levels <= 300, "the walk must terminate");
+        }
+        assert!(matches!(value, Value::Str(_)), "bottom is {value:?}");
+        assert!(levels <= MAX_FLOW_DEPTH, "walked {levels} list levels");
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+        // Moderate nesting still parses structurally.
+        let text = "---\ntype: metric\ngenerated: { by: process:etl, at: \"2026-01-01\" }\n---\n";
+        let fm = parse_frontmatter(text).expect("frontmatter");
+        assert_eq!(
+            fm.get("generated")
+                .and_then(|g| g.get("by"))
+                .and_then(Value::as_str),
+            Some("process:etl")
+        );
+    }
+
+    #[test]
+    fn deeply_nested_block_maps_degrade_to_an_empty_map() {
+        fn structural_depth(value: &Value) -> usize {
+            match value {
+                Value::Map(entries) => entries
+                    .iter()
+                    .map(|(_, v)| 1 + structural_depth(v))
+                    .max()
+                    .unwrap_or(0),
+                Value::List(items) => items
+                    .iter()
+                    .map(|v| 1 + structural_depth(v))
+                    .max()
+                    .unwrap_or(0),
+                Value::Str(_) => 0,
+            }
+        }
+        let mut text = String::from("---\ntype: metric\n");
+        for level in 0..300 {
+            text.push_str(&format!("{}k{level}:\n", "  ".repeat(level)));
+        }
+        text.push_str(&format!("{}leaf: 1\n", "  ".repeat(300)));
+        text.push_str("status: stable\n---\n");
+        let fm = parse_frontmatter(&text).expect("frontmatter");
+        // The parse completes, the top key exists, its subtree
+        // is cut at the bound rather than descending all 300
+        // levels, and the key after the subtree survives.
+        let top = fm.get("k0").expect("k0");
+        assert!(
+            structural_depth(top) <= MAX_BLOCK_DEPTH + 2,
+            "structural depth {} exceeds the bound",
+            structural_depth(top)
+        );
+        assert_eq!(fm.get("status").and_then(Value::as_str), Some("stable"));
+        // Moderate nesting still parses to its full depth.
+        let mut text = String::from("---\ntype: metric\n");
+        for level in 0..50 {
+            text.push_str(&format!("{}k{level}:\n", "  ".repeat(level)));
+        }
+        text.push_str(&format!("{}leaf: 1\n", "  ".repeat(50)));
+        text.push_str("---\n");
+        let fm = parse_frontmatter(&text).expect("frontmatter");
+        assert_eq!(structural_depth(fm.get("k0").expect("k0")), 50);
     }
 
     #[test]

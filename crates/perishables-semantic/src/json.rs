@@ -62,6 +62,12 @@ impl Json {
     }
 }
 
+/// The deepest container nesting the parser will descend.
+/// Past the bound the document is a parse error, so a crafted
+/// document cannot overflow the stack. The bound matches the
+/// workspace's other parser bounds.
+const MAX_JSON_DEPTH: usize = 256;
+
 /// Parse a UTF-8 JSON document into a [`Json`] value.
 ///
 /// # Errors
@@ -72,6 +78,7 @@ pub fn parse(text: &str) -> Result<Json, String> {
     let mut parser = Parser {
         chars: text.chars().collect(),
         pos: 0,
+        depth: 0,
     };
     parser.skip_ws();
     let value = parser.value()?;
@@ -89,6 +96,7 @@ fn is_number_char(c: char) -> bool {
 struct Parser {
     chars: Vec<char>,
     pos: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -207,6 +215,18 @@ impl Parser {
     }
 
     fn array(&mut self) -> Result<Json, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(format!(
+                "JSON values nest deeper than {MAX_JSON_DEPTH} levels"
+            ));
+        }
+        self.depth += 1;
+        let result = self.array_body();
+        self.depth -= 1;
+        result
+    }
+
+    fn array_body(&mut self) -> Result<Json, String> {
         self.expect('[')?;
         let mut items = Vec::new();
         self.skip_ws();
@@ -226,6 +246,18 @@ impl Parser {
     }
 
     fn object(&mut self) -> Result<Json, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(format!(
+                "JSON values nest deeper than {MAX_JSON_DEPTH} levels"
+            ));
+        }
+        self.depth += 1;
+        let result = self.object_body();
+        self.depth -= 1;
+        result
+    }
+
+    fn object_body(&mut self) -> Result<Json, String> {
         self.expect('{')?;
         let mut entries = Vec::new();
         self.skip_ws();
@@ -271,6 +303,17 @@ mod tests {
         );
         assert_eq!(value.get("n"), Some(&Json::Number("-1.5e3".to_string())));
         assert_eq!(value.get("missing"), None);
+    }
+
+    #[test]
+    fn deeply_nested_values_are_a_parse_error() {
+        let deep = format!("{}{}", "[".repeat(300), "]".repeat(300));
+        let err = parse(&deep).expect_err("deep nesting must be refused");
+        assert!(err.contains("nest deeper"), "unexpected error: {err}");
+        let deep_obj = format!("{}1{}", "{\"a\":".repeat(300), "}".repeat(300));
+        assert!(parse(&deep_obj).is_err());
+        let moderate = format!("{}{}", "[".repeat(100), "]".repeat(100));
+        assert!(parse(&moderate).is_ok());
     }
 
     #[test]
